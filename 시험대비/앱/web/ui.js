@@ -96,7 +96,7 @@ const App = {
 		if (hide) return;
 		const g = (acts, label) => `<span class="hi">${acts.map(glyph).join("")}<span>${label}</span></span>`;
 		let items;
-		if (this.zone === "nav") items = [g(["up", "down"], "메뉴"), g(["a"], "열기"), g(["select"], "이어서 하기")];
+		if (this.zone === "nav") items = [g(["up", "down"], "메뉴"), ...(this.focusables($(".main")).length ? [g(["a"], "열기")] : []), g(["select"], "이어서 하기")];
 		else if (el && el._adjust) items = [g(["left", "right"], "변경"), g(["up", "down"], "이동"), g(["b"], "메뉴")];
 		else items = [g(["up", "down"], "이동"), g(["a"], "선택"), g(["b"], "메뉴"), g(["select"], "이어서 하기")];
 		h.innerHTML = items.join("");
@@ -111,6 +111,7 @@ const App = {
 		Input.paintGlyphs(main);
 		this.renderShell();
 		if (keepFocus && prev) { const el = $(`[data-key="${prev}"]`, main); if (el) { el.focus({ preventScroll: true }); return; } }
+		if (this.zone === "main" && !this.focusables(main).length) this.zone = "nav";
 		if (this.zone === "main") this.focusFirst(main);
 		else { const on = $(".nav .on") || $(".nav button"); on.focus({ preventScroll: true }); main.scrollTop = 0; }
 	},
@@ -119,7 +120,9 @@ const App = {
 			.filter(el => el.offsetParent !== null && !el.closest("[hidden]"));
 	},
 	focusFirst(root) {
-		const pref = $("[data-autofocus]", root) || this.focusables(root)[0];
+		const list = this.focusables(root);
+		const af = $("[data-autofocus]", root);
+		const pref = af && list.includes(af) ? af : list[0];
 		if (pref) { pref.focus({ preventScroll: false }); if (root.classList && root.classList.contains("main")) this.lastMain = pref; }
 	},
 	// 화면에 보이는 위치를 기준으로 dir 방향의 가장 가까운 항목을 찾는다
@@ -155,6 +158,7 @@ const App = {
 	// 위아래: 위치 기준으로 찾고 없으면 순서상 다음 항목
 	step(root, dir) {
 		const cur = document.activeElement;
+		if (!this.focusables(root).length) return false;
 		if (!cur || cur === document.body || !root.contains(cur)) { this.focusFirst(root); return true; }
 		const n = this.spatial(root, dir);
 		if (n) { this.focusEl(n); return true; }
@@ -194,6 +198,7 @@ const App = {
 		}
 		const toNav = () => { this.zone = "nav"; ($(".nav .on") || $(".nav button")).focus({ preventScroll: true }); this.updateHints(); };
 		const toMain = () => {
+			if (!this.focusables($(".main")).length) return;
 			this.zone = "main";
 			if (this.lastMain && this.lastMain.isConnected && this.lastMain.offsetParent) this.focusEl(this.lastMain);
 			else this.focusFirst($(".main"));
