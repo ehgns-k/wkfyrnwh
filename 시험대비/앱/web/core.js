@@ -22,6 +22,8 @@ const blank = () => ({
 	xp: {},            // 날짜 -> XP
 	lessons: {},       // 단원 -> { pos, diag:{n:bool}, done, skipped }
 	blanks: {},        // 빈칸 번호 -> { ok, tries }
+	code: {},          // 코드 빈칸 묶음 -> { due, ivl } 다시 써 볼 날
+	accept: {},        // 사용자가 맞다고 표시한 다른 답
 	q: {},             // 문항 -> { tries, ok, last, mistake:{due, streak} }
 	cards: {},         // 카드 -> FSRS 상태
 	checklist: {},
@@ -43,7 +45,7 @@ function migrate(s) {
 	const b = blank();
 	const out = Object.assign(b, s);
 	out.settings = Object.assign(blank().settings, s.settings || {});
-	for (const k of ["xp", "lessons", "blanks", "q", "cards", "checklist"]) if (!out[k] || typeof out[k] !== "object" || Array.isArray(out[k])) out[k] = {};
+	for (const k of ["xp", "lessons", "blanks", "code", "accept", "q", "cards", "checklist"]) if (!out[k] || typeof out[k] !== "object" || Array.isArray(out[k])) out[k] = {};
 	if (!Array.isArray(out.mocks)) out.mocks = [];
 	if (out.mockSession && !out.mockSession.answers) out.mockSession = null;
 	out.v = 1;
@@ -191,10 +193,11 @@ const norm = {
 	num: s => s.replace(/\s+|\+/g, ""),
 	kw: s => s.replace(/\s+/g, "").toLowerCase()
 };
-function gradePart(p, val) {
+function gradePart(p, val, key) {
 	if (p.type === "self") return null;
 	const v = (val || "").trim();
 	if (!v) return false;
+	if (p.type === "code") return CCanon.equal(v, p.accept.concat(S.accept[key] || []));
 	if (p.type === "kw") return p.accept.some(a => norm.kw(v).includes(norm.kw(a)));
 	const f = norm[p.type];
 	return p.accept.some(a => f(a) === f(v));
@@ -202,13 +205,17 @@ function gradePart(p, val) {
 /* 문항 채점 결과: { frac, parts:[true/false/null], pending } */
 function gradeQ(q, ans) {
 	if (q.kind === "mc") {
-		const ok = ans && ans.sel === q.answer;
+		const ok = !!ans && ans.sel === q.answer;
 		return { frac: ok ? 1 : 0, ok, pending: false };
 	}
-	const vals = (ans && ans.vals) || [], self = (ans && ans.self) || [];
+	if (q.kind === "ms") {
+		const ok = !!ans && JSON.stringify((ans.ms || []).slice().sort()) === JSON.stringify(q.answer);
+		return { frac: ok ? 1 : 0, ok, pending: false };
+	}
+	const vals = (ans && ans.vals) || [], self = (ans && ans.self) || [], jr = (ans && ans.jr) || {};
 	const parts = q.parts.map((p, i) => {
-		if (p.type === "self" || (ans && ans.reveal)) return self[i] === undefined ? null : self[i];
-		return gradePart(p, vals[i]);
+		if (p.type === "self" || (ans && ans.reveal && !p.inline)) return self[i] === undefined ? null : self[i];
+		return gradePart(p, vals[i], `${q.id}:${i}`) || !!(jr[i] && jr[i].ok && (vals[i] || "").trim() === jr[i].v);
 	});
 	const pending = parts.some(x => x === null);
 	const frac = parts.filter(x => x === true).length / parts.length;
@@ -230,6 +237,22 @@ function recordQ(id, ok) {
 }
 const mistakes = () => Object.entries(S.q).filter(([id, r]) => QMAP[id] && r.mistake).map(([id]) => id);
 const dueMistakes = () => Object.entries(S.q).filter(([id, r]) => QMAP[id] && r.mistake && r.mistake.due <= Date.now()).map(([id]) => id);
+
+/* ---------- 코드 빈칸 복습 일정 ---------- */
+const BLANKSETS = Object.fromEntries(D.chapters.flatMap(ch => ch.blanks.map(b => ["b" + b.items[0].n, Object.assign(b, { ch: ch.id })])));
+const blankSet = key => BLANKSETS[key];
+// 틀리면 다음 날, 전부 맞히면 1 → 3 → 7일 (시험 전날까지)
+function recordCode(key, allOk) {
+	const c = S.code[key] || { ivl: 0 };
+	c.ivl = allOk ? (c.ivl ? Math.min(14, Math.round(c.ivl * 2.5)) : 1) : 0;
+	const lim = Math.max(1, daysLeft() - 1);
+	c.due = dayStart(addDays(dayKey(), Math.min(Math.max(1, c.ivl), lim)));
+	c.last = allOk; c.at = Date.now();
+	S.code[key] = c;
+	save();
+}
+const dueCode = () => Object.keys(S.code).filter(k => BLANKSETS[k] && S.code[k].due <= Date.now())
+	.sort((a, b) => (S.code[a].last === S.code[b].last ? S.code[a].due - S.code[b].due : S.code[a].last ? 1 : -1));
 
 /* ---------- 숙련도 ---------- */
 function mastery(chId) {
@@ -270,6 +293,8 @@ function plan() {
 	const dm = dueMistakes().length;
 	if (due) tasks.push({ kind: "review", title: "카드 복습", sub: `${due}장`, minutes: Math.ceil(due * 0.25) });
 	if (dm) tasks.push({ kind: "mistakes", title: "오답 다시 풀기", sub: `${dm}문항`, minutes: dm * 2 });
+	const dc = dueCode().length;
+	if (dc) tasks.push({ kind: "code", title: "코드 빈칸 복습", sub: `${dc}개`, minutes: dc * 3 });
 
 	const remain = D.chapters.filter(ch => !(S.lessons[ch.id] || {}).done);
 	if (remain.length) {
@@ -315,7 +340,7 @@ function killerPool() {
 function mockScore(answers) {
 	let pts = 0, max = 0;
 	const items = D.mock.items.map(id => {
-		const q = QMAP[id], w = q.kind === "mc" ? 3 : 4;
+		const q = QMAP[id], w = q.kind === "wr" ? 4 : 3;
 		const g = gradeQ(q, answers[id]);
 		max += w; pts += w * g.frac;
 		return { id, g, w };

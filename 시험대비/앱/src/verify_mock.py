@@ -111,7 +111,7 @@ if __name__ == "__main__":
     # M13, M14
     t = None
     for v in [8, 3, 10, 1, 6, 14, 4, 7, 13]: t = ins(t, v)
-    print("M13 pre", J(pre(t)))
+    print("M13 right-root-left", J(list(reversed(ino(t)))))
     t = dele(t, 3); print("M14 pre after del 3", J(pre(t)))
     # M16
     LOG.clear(); t = None
@@ -135,6 +135,13 @@ if __name__ == "__main__":
     adj = {0: [1, 3], 1: [0, 2, 4], 2: [1, 5], 3: [0, 4], 4: [1, 3, 5], 5: [2, 4]}
     print("M29 dfs", J(dfs(adj, 0)), "bfs", J(bfs(adj, 0)))
     # M30
-    print("M30 ins", insertion([6, 2, 8, 1, 4]))
+    a = [6, 2, 8, 1, 4]; rows = []; cmp = 0
+    for i in range(len(a) - 1):
+        m = i
+        for j in range(i + 1, len(a)):
+            cmp += 1
+            if a[j] < a[m]: m = j
+        a[i], a[m] = a[m], a[i]; rows.append(list(a))
+    print("M30 sel", rows, cmp)
     # M25
     print("M25", cq(["A", "B", "C", "D", "X", "X", "E", "F", "G"], 5))

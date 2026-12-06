@@ -118,8 +118,28 @@ namespace DsStudy
 				if (m == "fullscreen") ToggleFullscreen();
 				else if (m == "openBackup") { Directory.CreateDirectory(BackupDir); System.Diagnostics.Process.Start("explorer.exe", "\"" + BackupDir + "\""); }
 				else if (m.StartsWith("save:")) WriteBackup(m.Substring(5));
+				else if (m == "judge-hello") { helloSeen = true; if (Judge.Done) PostJudgeReady(); }
+				else if (m.StartsWith("judge:")) RunJudge(m.Substring(6));
 			};
+			// 컴파일러 찾기는 시간이 걸릴 수 있으므로 뒤에서 한다
+			System.Threading.Tasks.Task.Run(() => { Judge.Detect(); BeginInvoke((Action)(() => { if (helloSeen) PostJudgeReady(); })); });
 			cw.Navigate("https://app.local/index.html");
+		}
+
+		bool helloSeen;
+		void PostJudgeReady()
+		{
+			string name = Judge.Compiler == null ? "" : Path.GetFileNameWithoutExtension(Judge.Compiler);
+			try { web.CoreWebView2.PostWebMessageAsJson("{\"type\":\"judge-ready\",\"ok\":" + (Judge.Compiler != null ? "true" : "false") + ",\"name\":" + Judge.Json(name) + "}"); } catch { }
+		}
+		// 형식: judge:번호\n소스
+		async void RunJudge(string msg)
+		{
+			int nl = msg.IndexOf('\n');
+			if (nl < 0) return;
+			string id = msg.Substring(0, nl);
+			var r = await Judge.Run(msg.Substring(nl + 1));
+			try { web.CoreWebView2.PostWebMessageAsJson("{\"type\":\"judge\",\"id\":" + Judge.Json(id) + ",\"stage\":" + Judge.Json(r.Stage) + ",\"out\":" + Judge.Json(r.Out) + "}"); } catch { }
 		}
 
 		// 임시 파일에 쓴 뒤 바꿔 넣어서, 쓰는 도중 꺼져도 이전 백업이 남는다. 날짜별 사본은 14개까지 둔다

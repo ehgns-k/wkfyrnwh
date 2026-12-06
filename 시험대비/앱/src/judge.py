@@ -1,0 +1,891 @@
+# 코드 채점용 테스트 프로그램.
+# @n@은 빈칸 n번, @p0@ 같은 표시는 문항의 몇 번째 답 칸인지를 뜻한다.
+# 수업 코드는 그대로 두고, 결과를 확인하는 출력과 비교 횟수 세기만 덧붙였다.
+# build_data.py가 정답으로 채운 프로그램을 실제로 컴파일해 기대 출력을 만들고,
+# 아래 SAME(같은 뜻의 다른 표기)은 통과하고 WRONG(오답)은 걸러지는지 확인한다.
+
+HEAD = "#include <stdio.h>\n#include <stdlib.h>\n"
+
+# 할당 크기가 노드보다 작으면 표시한다(sizeof(Node*) 같은 실수)
+CHK_MALLOC = """
+static void* chk_malloc(size_t n) {
+    if (n < sizeof(Node)) printf("[할당 크기 부족 %d < %d]\\n", (int)n, (int)sizeof(Node));
+    return calloc(1, n < 64 ? 64 : n);
+}
+#define malloc chk_malloc
+"""
+
+J = {}
+
+# ---------- Chapter 03 배열 삭제 ----------
+J["b1"] = dict(blanks=[1, 2, 3, 4, 5], src=r"""
+void deleteArray(int list[], int* count, int index) {
+    if (@1@) {
+        printf("배열이 비어 있습니다.\n");
+        return;
+    }
+    if (index < 0 || @2@) {
+        printf("삭제할 수 없는 위치 입니다.\n");
+        return;
+    }
+    for (int i = index; @3@; i++) {
+        list[i] = @4@;
+    }
+    @5@;
+}
+
+struct Box { int list[5]; int guard; };
+static void show(const char* t, struct Box* b, int count) {
+    printf("%s: 칸", t);
+    for (int i = 0; i < 5; i++) printf(" %d", b->list[i]);
+    printf(" / count %d\n", count);
+}
+int main(void) {
+    struct Box b = { {10, 20, 30, 40, 50}, 999 };
+    int c = 5;
+    deleteArray(b.list, &c, 0); show("0번 삭제", &b, c);
+    deleteArray(b.list, &c, 3); show("마지막 삭제", &b, c);
+    deleteArray(b.list, &c, 3); show("index == count", &b, c);
+    deleteArray(b.list, &c, -1); show("음수 위치", &b, c);
+    deleteArray(b.list, &c, 1); show("가운데 삭제", &b, c);
+    deleteArray(b.list, &c, 0); deleteArray(b.list, &c, 0); show("모두 삭제", &b, c);
+    deleteArray(b.list, &c, 0); show("빈 배열", &b, c);
+    return 0;
+}
+""", same={3: ["i + 1 < *count", "i <= *count - 2"], 2: ["index > *count - 1"], 1: ["!*count", "*count <= 0"]},
+    wrong={3: ["i < *count"], 2: ["index > *count"], 5: ["*count--"], 4: ["list[i - 1]"]})
+
+# ---------- Chapter 04 단순 연결 리스트 ----------
+J["b6"] = dict(blanks=[6, 7, 8, 9, 10, 11], src=r"""
+typedef struct Node {
+    int data;
+    @6@;
+} Node;
+""" + CHK_MALLOC + r"""
+void insertFront(Node** head, int data) {
+    Node* newNode = (Node*)malloc(@7@);
+    newNode->data = data;
+    newNode->next = @8@;
+    @9@ = newNode;
+}
+
+void insertAfterValue(struct Node *head, int target, int newData) {
+    Node* curr = head;
+    while (curr != NULL) {
+        if (curr->data == target) {
+            struct Node *newNode = malloc(sizeof(struct Node));
+            newNode->data = newData;
+            newNode->next = @10@;
+            @11@ = newNode;
+            return;
+        }
+        curr = curr->next;
+    }
+    printf("%d 값을 가진 노드를 찾지 못했습니다.\n", target);
+}
+
+static void show(const char* t, Node* h) {
+    printf("%s:", t);
+    for (int k = 0; h != NULL && k < 20; k++, h = h->next) printf(" %d", h->data);
+    printf("\n");
+}
+int main(void) {
+    Node* head = NULL;
+    insertFront(&head, 10); show("앞 삽입 10", head);
+    insertFront(&head, 20); insertFront(&head, 30); show("앞 삽입 20 30", head);
+    insertAfterValue(head, 20, 25); show("20 뒤에 25", head);
+    insertAfterValue(head, 10, 5); show("10 뒤에 5", head);
+    insertAfterValue(head, 99, 1); show("없는 값", head);
+    return 0;
+}
+""", same={6: ["struct Node *next"], 7: ["sizeof(struct Node)", "sizeof(*newNode)", "sizeof *newNode"]},
+    wrong={6: ["Node* next"], 7: ["sizeof(Node*)"], 8: ["NULL"], 10: ["curr"], 11: ["curr"]})
+
+# ---------- Chapter 04 원형 연결 리스트 ----------
+J["b12"] = dict(blanks=[12, 13, 14, 15, 16, 17], src=r"""
+typedef struct Node {
+    int data;
+    struct Node* next;
+} Node;
+
+void printList(Node* head) {
+    if (head == NULL) { printf("(빈 리스트)\n"); return; }
+    int guard = 0;
+    // head 기반 출력
+    Node *curr = head;
+    @12@ {
+        printf("%d ", curr->data);
+        curr = curr->next;
+        if (++guard > 20) break;
+    } while (@13@);
+    printf("\n");
+}
+
+// tail 기반 맨 뒤 삽입
+void insertLast(Node** tail, int data) {
+    Node* newNode = (Node*)malloc(sizeof(Node));
+    newNode->data = data;
+
+    if (*tail == NULL) {
+        *tail = newNode;
+        newNode->next = @14@;
+        return;
+    }
+    newNode->next = @15@;
+    (*tail)->next = newNode;
+    @16@;
+}
+
+// tail 기반 삭제
+void deleteValue(Node** tail, int target) {
+    if (*tail == NULL) return;
+    Node* prev = *tail;
+    Node* curr = (*tail)->next;
+    for (int k = 0; k < 20; k++) {
+        if (curr->data == target) {
+            if (curr == prev) { free(curr); *tail = NULL; return; }
+            if (curr == *tail) {
+                // tail 기반 삭제 중 마지막 노드를 지우는 경우
+                prev->next = curr->next;
+                @17@;
+                free(curr);
+                return;
+            }
+            prev->next = curr->next;
+            free(curr);
+            return;
+        }
+        prev = curr;
+        curr = curr->next;
+    }
+}
+
+static void show(const char* t, Node* tail) {
+    printf("%s: ", t);
+    printList(tail == NULL ? NULL : tail->next);
+    printf("  tail %d\n", tail == NULL ? -1 : tail->data);
+}
+int main(void) {
+    Node* tail = NULL;
+    insertLast(&tail, 10); show("10 삽입", tail);
+    insertLast(&tail, 20); insertLast(&tail, 30); show("20 30 삽입", tail);
+    deleteValue(&tail, 30); show("마지막 30 삭제", tail);
+    insertLast(&tail, 40); show("40 삽입", tail);
+    return 0;
+}
+""", same={13: ["head != curr"], 15: ["(*tail)->next"], 16: ["(*tail) = newNode"], 17: ["(*tail) = prev"]},
+    wrong={13: ["curr != NULL"], 14: ["NULL"], 15: ["*tail"], 16: ["tail = &newNode"], 17: ["*tail = curr"]})
+
+# ---------- Chapter 04 이중 연결 리스트 ----------
+J["b18"] = dict(blanks=[18, 19, 20, 21, 22], src=r"""
+typedef struct Node {
+    int data;
+    struct Node* prev;
+    struct Node* next;
+} Node;
+
+Node* mk(int d) { Node* n = (Node*)calloc(1, sizeof(Node)); n->data = d; return n; }
+
+void insertFront(Node** head, Node* newNode) {
+    // 맨 앞 삽입 (리스트가 비어 있지 않을 때)
+    newNode->next = *head;
+    @18@ = newNode;
+    *head = newNode;
+}
+
+void insertAfter(Node* curr, Node* newNode) {
+    // curr 뒤에 삽입 (중간)
+    newNode->prev = curr;
+    newNode->next = curr->next;
+    @19@ = newNode;
+    @20@ = newNode;
+}
+
+void deleteMiddle(Node* curr) {
+    // 중간 노드 삭제
+    @21@ = curr->next;
+    @22@ = curr->prev;
+    free(curr);
+}
+
+static void show(const char* t, Node* head) {
+    Node* last = NULL;
+    printf("%s: 앞으로", t);
+    for (int k = 0; head != NULL && k < 20; k++) { printf(" %d", head->data); last = head; head = head->next; }
+    printf(" / 뒤로");
+    for (int k = 0; last != NULL && k < 20; k++) { printf(" %d", last->data); last = last->prev; }
+    printf("\n");
+}
+int main(void) {
+    Node* head = mk(20);
+    Node* b = mk(40); head->next = b; b->prev = head;
+    insertFront(&head, mk(10)); show("앞에 10", head);
+    insertAfter(head->next, mk(30)); show("20 뒤에 30", head);
+    deleteMiddle(head->next->next); show("30 삭제", head);
+    return 0;
+}
+""", same={18: ["(**head).prev", "newNode->next->prev"], 19: ["newNode->next->prev"], 20: ["newNode->prev->next"]},
+    wrong={19: ["curr->next"], 20: ["curr->next->prev"], 21: ["curr->next->prev"], 22: ["curr->prev->next"]})
+
+# ---------- Chapter 05 스택 ----------
+J["b23"] = dict(blanks=[23, 24, 25, 26], src=r"""
+#define MAX 3
+int stack[MAX];
+int top = @23@;
+
+void push(int data) {
+    if (@24@) {
+        printf("스택이 가득 찼습니다.\n");
+        return;
+    }
+    @25@;
+    stack[top] = data;
+}
+
+int peek() {
+    if (top == -1) {
+        printf("스택이 비어 있습니다.\n");
+        return -1;
+    }
+    return @26@;
+}
+
+int main(void) {
+    printf("빈 스택 peek %d\n", peek());
+    push(1); printf("push 1 -> peek %d, top %d\n", peek(), top);
+    push(2); push(3); printf("push 2 3 -> peek %d, top %d\n", peek(), top);
+    push(4); printf("push 4 -> peek %d, top %d\n", peek(), top);
+    printf("칸 %d %d %d\n", stack[0], stack[1], stack[2]);
+    return 0;
+}
+""", same={24: ["top + 1 == MAX", "MAX - 1 <= top"], 25: ["top = 1 + top"]},
+    wrong={23: ["0"], 24: ["top == MAX"], 25: ["top--"], 26: ["stack[top - 1]"]})
+
+# ---------- Chapter 06 원형 큐 ----------
+J["b27"] = dict(blanks=[27, 28, 29, 30, 31], src=r"""
+#define MAX 4
+int queue[MAX];
+int front = 0;
+int rear = 0;
+
+int isEmpty() {
+    return @27@;
+}
+
+int isFull() {
+    return @28@;
+}
+
+void enqueue(int data) {
+    if (isFull()) {
+        printf("큐가 가득 찼습니다.\n");
+        return;
+    }
+    rear = @29@;
+    queue[rear] = data;
+}
+
+int dequeue() {
+    if (isEmpty()) {
+        printf("큐가 비어 있습니다.\n");
+        return -1;
+    }
+    front = @30@;
+    return @31@;
+}
+
+static void st(const char* t) { printf("%s: front %d rear %d\n", t, front, rear); }
+int main(void) {
+    printf("빈 큐 %d\n", dequeue());
+    enqueue(10); enqueue(20); enqueue(30); st("10 20 30 삽입");
+    enqueue(40); st("40 삽입");
+    printf("꺼냄 %d", dequeue()); printf(" %d\n", dequeue()); st("두 번 삭제");
+    enqueue(50); enqueue(60); st("50 60 삽입");
+    enqueue(70); st("70 삽입");
+    for (int k = 0; k < 4; k++) printf("꺼냄 %d\n", dequeue());
+    st("모두 삭제");
+    return 0;
+}
+""", same={28: ["front == (rear + 1) % MAX", "(1 + rear) % MAX == front"], 29: ["(1 + rear) % MAX"]},
+    wrong={27: ["front == 0"], 28: ["rear == MAX - 1", "(rear + 1) == front"], 29: ["rear + 1"], 30: ["front + 1"], 31: ["queue[rear]"]})
+
+# ---------- Chapter 07 이진 트리 ----------
+J["b32"] = dict(blanks=[32, 33, 34, 35, 36], src=r"""
+typedef struct Node {
+    int data;
+    struct Node* left;
+    struct Node* right;
+} Node;
+
+Node* createNode(int data) {
+    Node* newNode = malloc(sizeof(Node));
+
+    newNode->data = data;
+    newNode->left = @32@;
+    newNode->right = NULL;
+
+    return @33@;
+}
+
+void inorder(Node* root) {
+    if (@34@)
+        return;
+
+    @35@;
+    printf("%d ", root->data);
+    @36@;
+}
+
+int main(void) {
+    Node* r = createNode(1);
+    r->left = createNode(2); r->right = createNode(3);
+    r->left->left = createNode(4); r->left->right = createNode(5);
+    r->right->right = createNode(6);
+    printf("중위: "); inorder(r); printf("\n");
+    printf("빈 트리: "); inorder(NULL); printf("\n");
+    Node* s = createNode(9);
+    printf("노드 하나: "); inorder(s); printf("\n");
+    return 0;
+}
+""", same={32: ["0"], 34: ["NULL == root", "root == 0"]},
+    wrong={34: ["root != NULL"], 35: ["inorder(root->right)"], 36: ["inorder(root->left)"]})
+
+# ---------- Chapter 07 이진 탐색 트리 ----------
+J["b37"] = dict(blanks=[37, 38, 39, 40, 41, 42, 43], src=r"""
+typedef struct Node {
+    int data;
+    struct Node* left;
+    struct Node* right;
+} Node;
+
+Node* createNode(int data) {
+    Node* newNode = malloc(sizeof(Node));
+    newNode->data = data;
+    newNode->left = NULL;
+    newNode->right = NULL;
+    return newNode;
+}
+
+Node* insertNode(Node* root, int data) {
+    if (root == NULL) {
+        return @37@;
+    }
+    if (data < root->data) {
+        @38@ = insertNode(root->left, data);
+    }
+    else if (data > root->data) {
+        root->right = @39@;
+    }
+    return @40@;
+}
+
+Node* findMin(Node* root) {
+    while (@41@) {
+        root = root->left;
+    }
+    return root;
+}
+
+Node* deleteNode(Node* root, int data) {
+    if (root == NULL)
+        return NULL;
+
+    if (data < root->data)
+        root->left = deleteNode(root->left, data);
+    else if (data > root->data)
+        root->right = deleteNode(root->right, data);
+    else {
+        // 자식이 0개, 1개, 2개인 경우 처리 (예상 문제 32번 참고)
+    }
+    return @42@;
+}
+
+void preorder(Node* r) { if (r == NULL) return; printf("%d ", r->data); preorder(r->left); preorder(r->right); }
+
+int main() {
+    Node* root = NULL;
+    @43@ insertNode(root, 50);
+    int v[] = {30, 70, 20, 40, 60, 80, 30};
+    for (int k = 0; k < 7; k++) root = insertNode(root, v[k]);
+    printf("전위: "); preorder(root); printf("\n");
+    printf("최솟값 %d, 오른쪽 최솟값 %d\n", findMin(root)->data, findMin(root->right)->data);
+    root = deleteNode(root, 99);
+    printf("없는 값 삭제 후: "); preorder(root); printf("\n");
+    return 0;
+}
+""", same={41: ["NULL != root->left", "root->left != 0"], 43: ["root="]},
+    wrong={38: ["root->right"], 39: ["insertNode(root->left, data)"], 40: ["NULL"], 41: ["root != NULL"], 42: ["NULL"]})
+
+# ---------- Chapter 08 그래프 인접 리스트 ----------
+J["b44"] = dict(blanks=[44, 45, 46, 47], src=r"""
+#define MAX 5
+typedef struct Node {
+    int vertex;
+    struct Node* next;
+} Node;
+
+Node* createNode(int v) {
+    Node* n = (Node*)malloc(sizeof(Node));
+    n->vertex = v;
+    n->next = NULL;
+    return n;
+}
+
+Node* adj[MAX] = @44@;
+
+void addEdge(int u, int v) {
+    Node* newNode = createNode(v);
+
+    if (@45@) {
+        adj[u] = newNode;
+    }
+    else {
+        Node* temp = adj[u];
+        while (@46@) {
+            temp = temp->next;
+        }
+        @47@;
+    }
+}
+
+int main(void) {
+    addEdge(0, 1); addEdge(0, 2); addEdge(0, 3);
+    addEdge(1, 0); addEdge(2, 4); addEdge(2, 0);
+    for (int u = 0; u < MAX; u++) {
+        printf("%d:", u);
+        Node* t = adj[u];
+        for (int k = 0; t != NULL && k < 10; k++, t = t->next) printf(" %d", t->vertex);
+        printf("\n");
+    }
+    return 0;
+}
+""", same={44: ["{0}", "{ NULL }"], 46: ["NULL != temp->next"]},
+    wrong={44: ["NULL"], 46: ["temp != NULL"], 47: ["temp = newNode"]})
+
+# ---------- Chapter 08 DFS ----------
+J["b48"] = dict(blanks=[48, 49, 50, 51], src=r"""
+#define MAX 6
+typedef struct Node {
+    int vertex;
+    struct Node* next;
+} Node;
+Node* adj[MAX] = {NULL};
+Node* createNode(int v) { Node* n = (Node*)malloc(sizeof(Node)); n->vertex = v; n->next = NULL; return n; }
+void addEdge(int u, int v) {
+    Node* newNode = createNode(v);
+    if (adj[u] == NULL) adj[u] = newNode;
+    else { Node* t = adj[u]; while (t->next != NULL) t = t->next; t->next = newNode; }
+}
+
+int visited[MAX] = {0};
+
+void DFS(int v) {
+    @48@;
+    printf("%d ", v);
+
+    Node* temp = @49@;
+    while (temp != NULL) {
+        int next = @50@;
+        if (visited[next] == 0) {
+            @51@;
+        }
+        temp = temp->next;
+    }
+}
+
+int main(void) {
+    int e[][2] = {{0, 1}, {0, 2}, {1, 3}, {1, 4}, {2, 4}, {3, 5}, {4, 5}};
+    for (int k = 0; k < 7; k++) { addEdge(e[k][0], e[k][1]); addEdge(e[k][1], e[k][0]); }
+    printf("DFS(0): "); DFS(0); printf("\n");
+    for (int k = 0; k < MAX; k++) visited[k] = 0;
+    printf("DFS(3): "); DFS(3); printf("\n");
+    return 0;
+}
+""", same={48: ["visited[v]=1"]},
+    wrong={48: ["visited[v] = 0"], 50: ["v"], 51: ["DFS(v)"]})
+
+# ---------- Chapter 09 정렬 ----------
+J["b52"] = dict(blanks=list(range(52, 61)), src=r"""
+int cmp;
+static void show(const char* t, int arr[], int n) { printf("%s:", t); for (int k = 0; k < n; k++) printf(" %d", arr[k]); printf(" / 비교 %d\n", cmp); }
+
+void selection(int arr[], int n) {
+    cmp = 0;
+    // 선택 정렬
+    for (int i = 0; i < n - 1; i++) {
+        int minIdx = @52@;
+        for (int j = @53@; j < n; j++) {
+            cmp++;
+            if (arr[j] < arr[minIdx]) {
+                minIdx = j;
+            }
+        }
+        int temp = arr[i];
+        arr[i] = @54@;
+        arr[minIdx] = temp;
+    }
+}
+
+void bubble(int arr[], int n) {
+    cmp = 0;
+    // 개선된 버블 정렬
+    for (int i = 0; i < n - 1; i++) {
+        int swapped = 0;
+        for (int j = 0; j < @55@; j++) {
+            cmp++;
+            if (@56@) {
+                int temp = arr[j];
+                arr[j] = arr[j + 1];
+                arr[j + 1] = temp;
+                @57@;
+            }
+        }
+        if (@58@) {
+            break;
+        }
+    }
+}
+
+void insertion(int arr[], int n) {
+    cmp = 0;
+    // 삽입 정렬
+    for (int i = 1; i < n; i++) {
+        int key = arr[i];
+        int j = @59@;
+        while (j >= 0 && arr[j] > key) {
+            cmp++;
+            arr[j + 1] = arr[j];
+            j--;
+        }
+        @60@;
+    }
+}
+
+int main(void) {
+    int a[] = {5, 3, 8, 1, 2}; selection(a, 5); show("선택 5 3 8 1 2", a, 5);
+    int b[] = {2, 1, 3, 4, 5}; bubble(b, 5); show("버블 2 1 3 4 5", b, 5);
+    int c[] = {4, 1, 5, 2, 8}; bubble(c, 5); show("버블 4 1 5 2 8", c, 5);
+    int d[] = {5, 2, 4, 6, 1, 3}; insertion(d, 6); show("삽입 5 2 4 6 1 3", d, 6);
+    int e[] = {1, 2, 3}; insertion(e, 3); show("삽입 1 2 3", e, 3);
+    return 0;
+}
+""", same={53: ["1 + i"], 55: ["n - i - 1", "n - (i + 1)"], 56: ["arr[j + 1] < arr[j]"], 58: ["swapped != 1"], 59: ["-1 + i"]},
+    wrong={53: ["i"], 55: ["n - 1"], 56: ["arr[j] < arr[j + 1]"], 58: ["swapped == 1"], 59: ["i"], 60: ["arr[j] = key"]})
+
+# ---------- 서답형 문항 ----------
+J["P22"] = dict(parts=[0, 1, 2, 3], src=r"""
+#define MAX 5
+void insertArray(int list[], int* count, int value, int index) {
+    if (@p0@) {
+        printf("배열이 가득 찼습니다.\n");
+        return;
+    }
+    if (index < 0 || @p1@) {
+        printf("잘못된 삽입 위치 입니다.\n");
+        return;
+    }
+    for (int i = *count - 1; @p2@; i--) {
+        list[i + 1] = list[i];
+    }
+    list[index] = value;
+    @p3@;
+}
+static void show(const char* t, int l[], int c) { printf("%s:", t); for (int k = 0; k < MAX; k++) printf(" %d", l[k]); printf(" / count %d\n", c); }
+int main(void) {
+    int l[MAX] = {0}; int c = 0;
+    insertArray(l, &c, 10, 0); show("빈 배열에 10", l, c);
+    insertArray(l, &c, 30, 1); show("끝(index == count)에 30", l, c);
+    insertArray(l, &c, 20, 1); show("가운데에 20", l, c);
+    insertArray(l, &c, 5, 0); show("맨 앞에 5", l, c);
+    insertArray(l, &c, 9, 6); show("범위 밖", l, c);
+    insertArray(l, &c, 40, 4); show("끝에 40", l, c);
+    insertArray(l, &c, 50, 0); show("가득 참", l, c);
+    return 0;
+}
+""", same={0: ["*count >= MAX"], 2: ["i > index - 1"]},
+    wrong={0: ["*count == MAX - 1"], 1: ["index >= *count"], 2: ["i > index"], 3: ["*count++"]})
+
+J["P24"] = dict(parts=[0, 1, 2, 3, 4], src=r"""
+typedef struct Node {
+    int data;
+    struct Node* next;
+} Node;
+void deleteNode(Node** head, int target) {
+    struct Node* prev = NULL;
+    struct Node* curr = *head;
+
+    while (curr != NULL) {
+        if (curr->data == target) {
+            if (@p0@) {
+                @p1@;
+            }
+            else {
+                @p2@;
+            }
+            free(curr);
+            return;
+        }
+        @p3@;
+        @p4@;
+    }
+    printf("%d 값을 가진 노드를 찾지 못했습니다.\n", target);
+}
+static void show(const char* t, Node* h) { printf("%s:", t); for (int k = 0; h != NULL && k < 20; k++, h = h->next) printf(" %d", h->data); printf("\n"); }
+int main(void) {
+    Node* head = NULL;
+    for (int v = 50; v >= 10; v -= 10) { Node* n = (Node*)malloc(sizeof(Node)); n->data = v; n->next = head; head = n; }
+    deleteNode(&head, 10); show("첫 노드 10 삭제", head);
+    deleteNode(&head, 30); show("가운데 30 삭제", head);
+    deleteNode(&head, 50); show("마지막 50 삭제", head);
+    deleteNode(&head, 99); show("없는 값", head);
+    return 0;
+}
+""", same={0: ["curr == *head"], 4: ["curr = prev->next"]},
+    wrong={0: ["prev != NULL"], 1: ["*head = curr"], 2: ["prev->next = curr"], 3: ["curr = prev"]})
+
+J["P28"] = dict(parts=[0, 1, 2], src=r"""
+#define MAX 5
+int stack[MAX];
+int top = -1;
+int pop() {
+    if (@p0@) {
+        printf("스택이 비어 있습니다.\n");
+        return -1;
+    }
+    int data = @p1@;
+    @p2@;
+    return data;
+}
+int main(void) {
+    stack[++top] = 1; stack[++top] = 2; stack[++top] = 3;
+    for (int k = 0; k < 4; k++) printf("pop %d, top %d\n", pop(), top);
+    return 0;
+}
+""", same={0: ["top <= -1"]},
+    wrong={0: ["top == 0"], 1: ["stack[top - 1]"], 2: ["top++"]})
+
+J["P32"] = dict(parts=[0, 1, 2, 3], src=r"""
+typedef struct Node {
+    int data;
+    struct Node* left;
+    struct Node* right;
+} Node;
+Node* createNode(int d) { Node* n = (Node*)malloc(sizeof(Node)); n->data = d; n->left = n->right = NULL; return n; }
+Node* insertNode(Node* root, int data) {
+    if (root == NULL) return createNode(data);
+    if (data < root->data) root->left = insertNode(root->left, data);
+    else if (data > root->data) root->right = insertNode(root->right, data);
+    return root;
+}
+Node* findMin(Node* root) { while (root->left != NULL) root = root->left; return root; }
+Node* deleteNode(Node* root, int data) {
+    if (root == NULL)
+        return NULL;
+    if (data < root->data)
+        root->left = deleteNode(root->left, data);
+    else if (data > root->data)
+        root->right = deleteNode(root->right, data);
+    else {
+        if (root->left == NULL && root->right == NULL) {
+            free(root);
+            return @p0@;
+        }
+        else if (root->left == NULL) {
+            Node* temp = @p1@;
+            free(root);
+            return temp;
+        }
+        else if (root->right == NULL) {
+            Node* temp = root->left;
+            free(root);
+            return temp;
+        }
+        else {
+            Node* temp = findMin(@p2@);
+            root->data = temp->data;
+            root->right = deleteNode(root->right, @p3@);
+        }
+    }
+    return root;
+}
+void preorder(Node* r) { if (r == NULL) return; printf("%d ", r->data); preorder(r->left); preorder(r->right); }
+int main(void) {
+    Node* root = NULL;
+    int v[] = {50, 30, 70, 20, 40, 60, 80, 65};
+    for (int k = 0; k < 8; k++) root = insertNode(root, v[k]);
+    root = deleteNode(root, 20); printf("잎 20 삭제: "); preorder(root); printf("\n");
+    root = deleteNode(root, 60); printf("자식 하나 60 삭제: "); preorder(root); printf("\n");
+    root = deleteNode(root, 50); printf("자식 둘 50 삭제: "); preorder(root); printf("\n");
+    root = deleteNode(root, 30); printf("30 삭제: "); preorder(root); printf("\n");
+    return 0;
+}
+""", same={0: ["0"]},
+    wrong={1: ["root->left"], 2: ["root->left"], 3: ["root->data + 1"]})
+
+J["P37"] = dict(parts=[0, 1, 2, 3], src=r"""
+#define MAX 6
+typedef struct Node {
+    int vertex;
+    struct Node* next;
+} Node;
+Node* adj[MAX] = {NULL};
+int visited[MAX] = {0};
+int queue[MAX * MAX];
+int front = 0, rear = 0;
+Node* createNode(int v) { Node* n = (Node*)malloc(sizeof(Node)); n->vertex = v; n->next = NULL; return n; }
+void addEdge(int u, int v) {
+    Node* newNode = createNode(v);
+    if (adj[u] == NULL) adj[u] = newNode;
+    else { Node* t = adj[u]; while (t->next != NULL) t = t->next; t->next = newNode; }
+}
+void BFS(int start) {
+    visited[start] = 1;
+    queue[rear++] = start;
+
+    while (@p0@) {
+        int v = @p1@;
+        printf("%d ", v);
+
+        Node* temp = adj[v];
+        int guard = 0;
+        while (temp != NULL) {
+            if (++guard > 20) break;
+            int next = temp->vertex;
+            if (visited[next] == 0) {
+                @p2@;
+                queue[rear++] = next;
+            }
+            @p3@;
+        }
+        if (rear >= MAX * MAX) break;
+    }
+}
+int main(void) {
+    int e[][2] = {{0, 1}, {0, 2}, {1, 3}, {1, 4}, {2, 4}, {3, 5}, {4, 5}};
+    for (int k = 0; k < 7; k++) { addEdge(e[k][0], e[k][1]); addEdge(e[k][1], e[k][0]); }
+    printf("BFS(0): "); BFS(0); printf("\n");
+    printf("큐에 넣은 수 %d\n", rear);
+    return 0;
+}
+""", same={1: ["queue[front]; front++"]},
+    wrong={0: ["front <= rear"], 1: ["queue[++front]"], 2: ["visited[v] = 1"], 3: ["temp = adj[next]"]})
+
+J["P40"] = dict(parts=[0, 1], src=r"""
+int cmp;
+void insertion(int arr[], int n) {
+    cmp = 0;
+    for (int i = 1; i < n; i++) {
+        int key = arr[i];
+        int j = i - 1;
+        while (@p0@ && arr[j] > key) {
+            cmp++;
+            arr[j + 1] = arr[j];
+            j--;
+        }
+        @p1@ = key;
+        printf("i = %d:", i); for (int k = 0; k < n; k++) printf(" %d", arr[k]); printf("\n");
+    }
+}
+int main(void) {
+    struct { int pad; int a[6]; } s = { 777, {5, 2, 4, 6, 1, 3} };
+    insertion(s.a, 6);
+    printf("비교 %d, 앞칸 %d\n", cmp, s.pad);
+    return 0;
+}
+""", same={0: ["-1 < j", "j != -1"]},
+    wrong={0: ["j > 0"], 1: ["arr[j]"]})
+
+J["M22"] = dict(parts=[0, 1, 2], src=r"""
+typedef struct Node {
+    int data;
+    struct Node* next;
+} Node;
+void insertLast(Node** tail, int data) {
+    Node* newNode = (Node*)malloc(sizeof(Node));
+    newNode->data = data;
+
+    if (*tail == NULL) {
+        *tail = newNode;
+        @p0@;
+        return;
+    }
+    @p1@;
+    (*tail)->next = newNode;
+    @p2@;
+}
+static void show(const char* t, Node* tail) {
+    printf("%s:", t);
+    if (tail != NULL) { Node* c = tail->next; for (int k = 0; k < 10; k++) { printf(" %d", c->data); c = c->next; if (c == tail->next) break; } }
+    printf(" / tail %d\n", tail ? tail->data : -1);
+}
+int main(void) {
+    Node* tail = NULL;
+    insertLast(&tail, 10); show("10", tail);
+    insertLast(&tail, 20); show("20", tail);
+    insertLast(&tail, 30); show("30", tail);
+    return 0;
+}
+""", same={0: ["(*tail)->next = newNode", "newNode->next = *tail"], 2: ["*tail = (*tail)->next"]},
+    wrong={0: ["newNode->next = NULL"], 1: ["newNode->next = *tail"], 2: ["tail = &newNode"]})
+
+J["M21"] = dict(parts=[0, 1, 2, 3], src=r"""
+void deleteArray(int list[], int* count, int index) {
+    if (@p0@) {
+        printf("배열이 비어 있습니다.\n");
+        return;
+    }
+    if (index < 0 || @p1@) {
+        printf("삭제할 수 없는 위치 입니다.\n");
+        return;
+    }
+    for (int i = index; i < *count - 1; i++) {
+        list[i] = @p2@;
+    }
+    @p3@;
+}
+struct Box { int list[5]; int guard; };
+static void show(const char* t, struct Box* b, int count) {
+    printf("%s: 칸", t);
+    for (int i = 0; i < 5; i++) printf(" %d", b->list[i]);
+    printf(" / count %d\n", count);
+}
+int main(void) {
+    struct Box b = { {10, 20, 30, 40, 50}, 999 };
+    int c = 5;
+    deleteArray(b.list, &c, 0); show("0번 삭제", &b, c);
+    deleteArray(b.list, &c, 3); show("마지막 삭제", &b, c);
+    deleteArray(b.list, &c, 3); show("index == count", &b, c);
+    deleteArray(b.list, &c, 1); show("가운데 삭제", &b, c);
+    deleteArray(b.list, &c, 0); deleteArray(b.list, &c, 0); show("모두 삭제", &b, c);
+    deleteArray(b.list, &c, 0); show("빈 배열", &b, c);
+    return 0;
+}
+""", same={0: ["!*count"], 1: ["*count <= index"], 3: ["*count = *count - 1"]},
+    wrong={1: ["index > *count"], 2: ["list[i - 1]"], 3: ["*count--"]})
+
+J["M30"] = dict(parts=[0, 1, 2], src=r"""
+int cmp;
+void selection(int arr[], int n) {
+    cmp = 0;
+    for (int i = 0; i < n - 1; i++) {
+        int minIdx = i;
+        for (int j = @p0@; j < n; j++) {
+            cmp++;
+            if (@p1@) {
+                minIdx = j;
+            }
+        }
+        int temp = arr[i];
+        arr[i] = arr[minIdx];
+        @p2@ = temp;
+    }
+}
+static void show(const char* t, int arr[], int n) { printf("%s:", t); for (int k = 0; k < n; k++) printf(" %d", arr[k]); printf(" / 비교 %d\n", cmp); }
+int main(void) {
+    int a[] = {6, 2, 8, 1, 4}; selection(a, 5); show("6 2 8 1 4", a, 5);
+    int b[] = {5, 4, 3, 2, 1}; selection(b, 5); show("5 4 3 2 1", b, 5);
+    int c[] = {2, 2, 1, 3, 1}; selection(c, 5); show("2 2 1 3 1", c, 5);
+    return 0;
+}
+""", same={1: ["arr[minIdx] > arr[j]", "arr[j] <= arr[minIdx]"]},
+    wrong={0: ["i"], 1: ["arr[j] > arr[minIdx]"], 2: ["arr[i]"]})

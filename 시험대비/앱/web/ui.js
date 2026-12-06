@@ -26,6 +26,9 @@ const ICON = {
 	back: '<path d="M15 6l-6 6 6 6"/>',
 	pause: '<path d="M8 5v14M16 5v14"/>',
 	target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+	code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>',
+	key: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+	down: '<path d="M6 9l6 6 6-6"/>',
 	book: '<path d="M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h7z"/>'
 };
 const ic = (n, cls = "") => `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
@@ -234,12 +237,43 @@ const App = {
 		const fn = PAGE_KEYS[this.page];
 		return fn ? fn(a) : false;
 	},
+	// 몰입 화면 위아래: 다음 항목이 화면 밖 멀리 있거나 아래에 읽을 내용이 남았으면 먼저 스크롤한다
+	vstep(root, dir) {
+		const box = $(".p-body", root);
+		const cur = document.activeElement;
+		const inRoot = cur && cur !== document.body && root.contains(cur);
+		const n = inRoot ? this.spatial(root, dir) : null;
+		const b = box.getBoundingClientRect(), sgn = dir === "down" ? 1 : -1;
+		const more = dir === "down" ? box.scrollTop + box.clientHeight < box.scrollHeight - 4 : box.scrollTop > 4;
+		const scrollBy = () => box.scrollBy({ top: sgn * box.clientHeight * 0.5, behavior: "smooth" });
+		if (n) {
+			const r = n.getBoundingClientRect();
+			const inBody = box.contains(n);
+			if (more && (!inBody ? dir === "down" : (dir === "down" ? r.bottom - b.bottom : b.top - r.top) > box.clientHeight * 0.5)) { scrollBy(); return; }
+			this.focusEl(n);
+			return;
+		}
+		if (more) { scrollBy(); return; }
+		if (!inRoot) this.focusFirst(root); else this.move(root, sgn);
+	},
+	moreMark() {
+		const box = $(".player .p-body"); if (!box) return;
+		const m = $(".more-mark", box); if (!m) return;
+		m.hidden = !(box.scrollTop + box.clientHeight < box.scrollHeight - 8);
+	},
 	playerDefault(a) {
 		const root = $(".player");
 		switch (a) {
-			case "up": case "down": this.step(root, a); return true;
+			case "up": case "down": this.vstep(root, a); return true;
 			case "left": case "right": if (!this.step(root, a)) this.move(root, a === "left" ? -1 : 1); return true;
-			case "a": { const el = document.activeElement; if (el && el !== document.body) el.click(); return true; }
+			case "a": {
+				const el = document.activeElement;
+				if (el && el !== document.body && root.contains(el)) { el.click(); return true; }
+				// 아무것도 고르지 않았으면 기본 버튼
+				const d = $("[data-autofocus]", root) || $(".p-foot .btn.primary:not([disabled])", root) || $(".p-foot .btn:not([disabled])", root);
+				if (d) d.click();
+				return true;
+			}
 			case "b": this.player.exit(); return true;
 			case "l2": this.scroll($(".p-body", root), -1); return true;
 			case "r2": this.scroll($(".p-body", root), 1); return true;
@@ -327,6 +361,7 @@ function runTask(t) {
 	if (t.kind === "review") startCards();
 	else if (t.kind === "mistakes") startQuiz(dueMistakes().length ? dueMistakes() : mistakes(), "오답 다시 풀기");
 	else if (t.kind === "chapter") startChapter(t.ch);
+	else if (t.kind === "code") startCodeReview();
 	else if (t.kind === "killer") startQuiz(killerPool().slice(0, 6), "킬러 문항");
 	else if (t.kind === "mock") App.go("mock");
 	else if (t.kind === "checklist") App.go("killer");
@@ -365,7 +400,10 @@ function wireChoice(el, values, cur, set) {
 	};
 }
 
-const TASK_ICON = { review: "cards", mistakes: "note", chapter: "book", killer: "bolt", mock: "exam", checklist: "target" };
+const TASK_ICON = { review: "cards", mistakes: "note", code: "code", chapter: "book", killer: "bolt", mock: "exam", checklist: "target" };
+// 학습마다 필요한 입력 장치
+const TASK_DEV = { review: ["pad"], checklist: ["pad"], killer: ["pad", "key"], mistakes: ["pad", "key"], chapter: ["pad", "key"], code: ["key"], mock: ["key"] };
+const devChips = kind => `<span class="devs">${(TASK_DEV[kind] || []).map(d => `<span class="dev" title="">${ic(d === "pad" ? "pad" : "key", "sm")}${d === "pad" ? "컨트롤러" : "키보드"}</span>`).join("")}</span>`;
 const PAGES = {}, PAGE_WIRE = {}, PAGE_KEYS = {};
 
 PAGES.home = () => {
@@ -394,7 +432,7 @@ PAGES.home = () => {
 	<div class="tasks">${tasks.length ? tasks.map((t, i) => `
 		<button class="task ${t.kind === "killer" ? "killer" : t.kind === "review" || t.kind === "mistakes" ? "review" : ""}" data-run="${i}" data-key="t${i}">
 			<div class="ic">${ic(TASK_ICON[t.kind])}</div>
-			<div><div class="tt">${esc(t.title)}</div><div class="ts">${esc(t.sub)}</div></div>
+			<div><div class="tt">${esc(t.title)}</div><div class="ts">${esc(t.sub)}${devChips(t.kind)}</div></div>
 			<div class="right">${t.minutes}분${ic("chev", "sm")}</div>
 		</button>`).join("") : `<div class="card empty">${ic("check")}<div>오늘 계획 완료</div></div>`}
 	</div>
