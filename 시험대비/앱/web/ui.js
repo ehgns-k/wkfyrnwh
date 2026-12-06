@@ -1,0 +1,563 @@
+"use strict";
+/* 화면 틀, 공통 요소, 일반 화면 */
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const ICON = {
+	home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+	path: '<path d="M6 3v6a3 3 0 0 0 3 3h6a3 3 0 0 1 3 3v6"/><circle cx="6" cy="3" r="1.5"/><circle cx="18" cy="21" r="1.5"/>',
+	cards: '<rect x="3" y="6" width="14" height="15" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v13"/>',
+	bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+	exam: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+	note: '<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4M9 12h6M9 16h6"/>',
+	chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+	gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+	flame: '<path d="M12 22c4 0 7-3 7-7 0-5-5-7-5-12-3 2-4 5-4 7-1-1-2-2-2-4-2 2-3 5-3 9 0 4 3 7 7 7z"/>',
+	check: '<path d="M5 12.5 10 17 19 7"/>',
+	x: '<path d="M6 6l12 12M18 6 6 18"/>',
+	play: '<path d="M7 4v16l13-8z"/>',
+	clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+	list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+	pad: '<rect x="2" y="7" width="20" height="10" rx="5"/><path d="M7 10v4M5 12h4M16 11h.01M18 13h.01"/>',
+	lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+	chev: '<path d="M9 6l6 6-6 6"/>',
+	back: '<path d="M15 6l-6 6 6 6"/>',
+	pause: '<path d="M8 5v14M16 5v14"/>',
+	target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+	book: '<path d="M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h7z"/>'
+};
+const ic = (n, cls = "") => `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
+
+const NAV = [
+	["home", "홈", "home"], ["path", "학습 경로", "path"], ["review", "카드 복습", "cards"],
+	["killer", "킬러 노트", "bolt"], ["mock", "모의고사", "exam"], ["mistakes", "오답 노트", "note"],
+	["stats", "기록", "chart"], ["settings", "설정", "gear"]
+];
+
+function toast(msg) {
+	const t = document.createElement("div");
+	t.className = "toast"; t.textContent = msg;
+	document.body.appendChild(t);
+	setTimeout(() => t.remove(), 1600);
+}
+function fmtDate(key) { const [y, m, d] = key.split("-"); return `${+m}월 ${+d}일`; }
+function ddayText(n) { return n > 0 ? `D-${n}` : n === 0 ? "D-DAY" : `D+${-n}`; }
+function chName(id) { return `Chapter ${id}`; }
+
+/* ---------- 앱 ---------- */
+const App = {
+	page: "home", params: {}, zone: "main", player: null, overlay: null,
+	init() {
+		applyTheme();
+		matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+		Input.init((a, src) => this.onAction(a, src));
+		document.addEventListener("click", e => {
+			const img = e.target.closest(".prose img");
+			if (img) openLightbox(img.src);
+		});
+		if (!S.onboarded) Onboarding.open();
+		else this.go("home");
+		setInterval(() => { if (this.page === "home" && !this.player && !this.overlay) this.renderPage(true); }, 60 * 1000);
+	},
+	go(page, params = {}) {
+		this.page = page; this.params = params;
+		this.zone = "main";
+		this.renderShell();
+		this.renderPage();
+	},
+	renderShell() {
+		const app = $("#app");
+		if (!$(".side", app)) {
+			app.innerHTML = `<aside class="side"><div class="brand"><div class="brand-mark">${ic("book")}</div><div><div class="brand-name">자료구조</div><div class="brand-sub">2회고사</div></div></div><nav class="nav"></nav><div class="side-foot"></div></aside><main class="main"></main>`;
+		}
+		const mc = mistakes().length;
+		$(".nav").innerHTML = NAV.map(([id, label, icon]) =>
+			`<button data-nav="${id}" class="${this.page === id || (this.page === "mock-result" && id === "mock") ? "on" : ""}">${ic(icon)}<span>${label}</span>${id === "mistakes" && mc ? `<span class="badge">${mc}</span>` : ""}</button>`).join("");
+		$$(".nav button").forEach(b => b.onclick = () => this.go(b.dataset.nav));
+		$(".side-foot").innerHTML = `<div class="row"><span>연속 학습</span><b>${streak()}일</b></div><div class="row"><span>오늘</span><b>${todayXP()} XP</b></div><div class="row"><span>시험</span><b>${ddayText(daysLeft())}</b></div>`;
+	},
+	renderPage(keepFocus) {
+		const main = $(".main");
+		const prev = keepFocus && document.activeElement && document.activeElement.dataset.key;
+		const fn = PAGES[this.page] || PAGES.home;
+		main.innerHTML = `<div class="page pop">${fn(this.params)}</div>`;
+		(PAGE_WIRE[this.page] || (() => { }))(main, this.params);
+		Input.paintGlyphs(main);
+		this.renderShell();
+		if (keepFocus && prev) { const el = $(`[data-key="${prev}"]`, main); if (el) { el.focus({ preventScroll: true }); return; } }
+		if (this.zone === "main") this.focusFirst(main);
+		else this.focusFirst($(".nav"));
+	},
+	focusables(root) {
+		return $$('button:not([disabled]), input:not([disabled]), textarea, select, [data-f]', root)
+			.filter(el => el.offsetParent !== null && !el.closest("[hidden]"));
+	},
+	focusFirst(root) {
+		const pref = $("[data-autofocus]", root) || this.focusables(root)[0];
+		if (pref) pref.focus({ preventScroll: false });
+	},
+	move(root, d) {
+		const list = this.focusables(root);
+		if (!list.length) return;
+		let i = list.indexOf(document.activeElement);
+		i = i < 0 ? 0 : Math.min(list.length - 1, Math.max(0, i + d));
+		list[i].focus();
+		list[i].scrollIntoView({ block: "nearest", behavior: "smooth" });
+	},
+	scroll(root, d) {
+		const box = root.classList.contains("main") || root.classList.contains("p-body") ? root : $(".p-body", root) || root;
+		box.scrollBy({ top: d * box.clientHeight * 0.75, behavior: "smooth" });
+	},
+	onAction(a, src) {
+		if (this.overlay) return this.overlay.handle(a);
+		if (this.player) {
+			if (this.player.handle && this.player.handle(a)) return true;
+			return this.playerDefault(a);
+		}
+		if (Onboarding.active) return Onboarding.handle(a);
+		const zoneRoot = this.zone === "nav" ? $(".nav") : $(".main");
+		switch (a) {
+			case "up": this.move(zoneRoot, -1); return true;
+			case "down": this.move(zoneRoot, 1); return true;
+			case "left":
+				if (this.zone === "main") { this.zone = "nav"; const on = $(".nav .on") || $(".nav button"); on.focus(); }
+				return true;
+			case "right":
+				if (this.zone === "nav") { this.zone = "main"; this.focusFirst($(".main")); }
+				else this.move(zoneRoot, 1);
+				return true;
+			case "a": {
+				const el = document.activeElement;
+				if (el && el.closest(".nav")) { this.zone = "main"; this.go(el.dataset.nav); return true; }
+				if (el && el !== document.body) el.click();
+				return true;
+			}
+			case "b":
+				if (this.zone === "main") {
+					if (this.page === "mock-result") { this.go("mock"); return true; }
+					this.zone = "nav"; ($(".nav .on") || $(".nav button")).focus();
+				}
+				return true;
+			case "l2": this.scroll($(".main"), -1); return true;
+			case "r2": this.scroll($(".main"), 1); return true;
+			case "start": Menu.open(); return true;
+			case "select": continueToday(); return true;
+		}
+		const fn = PAGE_KEYS[this.page];
+		return fn ? fn(a) : false;
+	},
+	playerDefault(a) {
+		const root = $(".player");
+		switch (a) {
+			case "up": case "left": this.move(root, -1); return true;
+			case "down": case "right": this.move(root, 1); return true;
+			case "a": { const el = document.activeElement; if (el && el !== document.body) el.click(); return true; }
+			case "b": this.player.exit(); return true;
+			case "l2": this.scroll($(".p-body", root), -1); return true;
+			case "r2": this.scroll($(".p-body", root), 1); return true;
+			case "start": Menu.open(true); return true;
+		}
+		return false;
+	},
+	openPlayer(p) {
+		this.player = p;
+		let el = $(".player");
+		if (!el) { el = document.createElement("div"); el.className = "player"; document.body.appendChild(el); }
+		p.render();
+	},
+	closePlayer(next) {
+		this.player = null;
+		const el = $(".player"); if (el) el.remove();
+		saveNow();
+		if (next) next(); else this.go(this.page, this.params);
+	},
+	refreshPadStatus() { if (this.page === "settings" && !this.player) this.renderPage(true); }
+};
+
+function applyTheme() {
+	const t = S.settings.theme;
+	const dark = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+	document.documentElement.classList.toggle("dark", dark);
+}
+
+/* ---------- 겹침 창: 메뉴, 확인, 그림 확대 ---------- */
+function openSheet(title, items) {
+	return new Promise(resolve => {
+		const ov = document.createElement("div");
+		ov.className = "overlay";
+		ov.innerHTML = `<div class="card sheet pop"><div class="t">${esc(title)}</div>${items.map((it, i) =>
+			`<button class="btn ${it.primary ? "primary" : ""} big" data-i="${i}">${esc(it.label)}</button>`).join("")}</div>`;
+		document.body.appendChild(ov);
+		const close = v => { ov.remove(); App.overlay = null; resolve(v); };
+		$$("button", ov).forEach(b => b.onclick = () => close(items[+b.dataset.i].value));
+		ov.onclick = e => { if (e.target === ov) close(null); };
+		App.overlay = {
+			handle(a) {
+				if (a === "up" || a === "left") App.move(ov, -1);
+				else if (a === "down" || a === "right") App.move(ov, 1);
+				else if (a === "a") document.activeElement.click();
+				else if (a === "b" || a === "start") close(null);
+				return true;
+			}
+		};
+		const first = $$("button", ov)[Math.max(0, items.findIndex(i => i.primary))];
+		first.focus();
+	});
+}
+const confirmSheet = (title, ok, cancel = "취소") => openSheet(title, [{ label: ok, value: true, primary: true }, { label: cancel, value: false }]);
+
+function openLightbox(src) {
+	const ov = document.createElement("div");
+	ov.className = "lightbox";
+	ov.innerHTML = `<img src="${src}">`;
+	document.body.appendChild(ov);
+	const prevFocus = document.activeElement;
+	const close = () => { ov.remove(); App.overlay = null; if (prevFocus) prevFocus.focus(); };
+	ov.onclick = close;
+	App.overlay = { handle(a) { if (["a", "b", "start"].includes(a)) close(); return true; } };
+}
+
+const Menu = {
+	async open(inPlayer) {
+		const items = [];
+		if (inPlayer) items.push({ label: "계속", value: "resume", primary: true }, { label: "나가기", value: "exit" });
+		else {
+			items.push({ label: "이어서 하기", value: "continue", primary: true });
+			NAV.forEach(([id, label]) => items.push({ label, value: "go:" + id }));
+		}
+		const v = await openSheet("메뉴", items);
+		if (!v || v === "resume") return;
+		if (v === "exit") App.player.exit();
+		else if (v === "continue") continueToday();
+		else App.go(v.slice(3));
+	}
+};
+
+/* ---------- 오늘의 학습 실행 ---------- */
+function runTask(t) {
+	if (!t) return;
+	if (t.kind === "review") startCards();
+	else if (t.kind === "mistakes") startQuiz(dueMistakes().length ? dueMistakes() : mistakes(), "오답 다시 풀기");
+	else if (t.kind === "chapter") startChapter(t.ch);
+	else if (t.kind === "killer") startQuiz(killerPool().slice(0, 6), "킬러 문항");
+	else if (t.kind === "mock") App.go("mock");
+	else if (t.kind === "checklist") App.go("killer");
+}
+function continueToday() { runTask(plan()[0]); }
+
+/* ---------- 화면 ---------- */
+const TASK_ICON = { review: "cards", mistakes: "note", chapter: "book", killer: "bolt", mock: "exam", checklist: "target" };
+const PAGES = {}, PAGE_WIRE = {}, PAGE_KEYS = {};
+
+PAGES.home = () => {
+	const left = daysLeft(), tasks = plan(), goal = S.settings.goal, xp = todayXP();
+	const pct = Math.min(1, xp / goal), C = 2 * Math.PI * 40;
+	const next = tasks[0];
+	return `
+	<div class="hero">
+		<div class="card hero-main">
+			<div class="row between">
+				<div class="dday"><b>${ddayText(left)}</b><span class="phase">${fmtDate(S.settings.examDate)}</span></div>
+				<span class="chip primary">${phase()}</span>
+			</div>
+			${next ? `<div class="next-task">
+				<div class="task-ic">${ic(TASK_ICON[next.kind])}</div>
+				<div class="grow"><div class="muted" style="font-size:13px;font-weight:650">다음 학습</div><div class="t">${esc(next.title)}</div></div>
+				<button class="btn primary big" data-run="0" data-autofocus data-key="run0">${ic("play", "sm")}이어서 하기${glyph("select")}</button>
+			</div>` : `<div class="next-task"><div class="t">오늘 계획 완료</div><button class="btn big right-align" data-go="review" data-key="gor">카드 복습</button></div>`}
+		</div>
+		<div class="card ring-wrap">
+			<svg class="ring" viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="40"/><circle class="fg" cx="50" cy="50" r="40" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}" transform="rotate(-90 50 50)"/></svg>
+			<div class="ring-text">오늘 목표<b>${xp} / ${goal} XP</b><div class="streak">${ic("flame", "sm")}${streak()}일 연속</div></div>
+		</div>
+	</div>
+	<h2>오늘의 학습</h2>
+	<div class="tasks">${tasks.length ? tasks.map((t, i) => `
+		<button class="task ${t.kind === "killer" ? "killer" : t.kind === "review" || t.kind === "mistakes" ? "review" : ""}" data-run="${i}" data-key="t${i}">
+			<div class="ic">${ic(TASK_ICON[t.kind])}</div>
+			<div><div class="tt">${esc(t.title)}</div><div class="ts">${esc(t.sub)}</div></div>
+			<div class="right">${t.minutes}분${ic("chev", "sm")}</div>
+		</button>`).join("") : `<div class="card empty">${ic("check")}<div>오늘 계획 완료</div></div>`}
+	</div>
+	<h2>단원 숙련도</h2>
+	<div class="card pad">${D.chapters.map(ch => { const m = mastery(ch.id); return `
+		<div class="mrow"><span>${chName(ch.id)} ${esc(ch.title)}</span><div class="bar"><i style="width:${m}%"></i></div><span class="v">${m}%</span></div>`; }).join("")}
+	</div>`;
+};
+PAGE_WIRE.home = main => {
+	const tasks = plan();
+	$$("[data-run]", main).forEach(b => b.onclick = () => runTask(tasks[+b.dataset.run]));
+	$$("[data-go]", main).forEach(b => b.onclick = () => App.go(b.dataset.go));
+};
+
+PAGES.path = () => `
+	<div class="page-head"><h1>학습 경로</h1><span class="chip">${D.chapters.filter(c => (S.lessons[c.id] || {}).done).length} / ${D.chapters.length} 완료</span></div>
+	<div class="path">${D.chapters.map((ch, idx) => {
+		const st = chapterStatus(ch.id), m = mastery(ch.id);
+		const firstOpen = D.chapters.find(c => !(S.lessons[c.id] || {}).done);
+		const cls = st.done ? "complete" : firstOpen && firstOpen.id === ch.id ? "current" : "";
+		const cardsOpen = st.done || (S.lessons[ch.id] || {}).cardsOpen;
+		const nCards = ch.cards.filter(id => S.cards[id]).length;
+		const step = (seg, label, val, done) => `<button class="step ${done ? "done" : ""}" data-seg="${seg}" data-ch="${ch.id}" data-key="${ch.id}${seg}"><span class="sn">${label}</span><span class="sv">${done ? ic("check", "sm") : ""}${val}</span></button>`;
+		return `<div class="card unit ${cls}">
+			<div class="unit-no">${ch.id}</div>
+			<div>
+				<div class="row between"><div><div class="unit-title">${esc(ch.title)}</div>
+				<div class="unit-meta"><span class="chip">${ch.minutes}분</span><span class="chip">숙련도 ${m}%</span></div></div>
+				<button class="btn ${cls === "current" ? "primary" : ""}" data-start="${ch.id}" data-key="s${ch.id}">${st.done ? "다시 학습" : st.started ? "이어서" : "시작"}</button></div>
+				<div class="steps">
+					${step("diag", "진단", `빈칸 ${ch.blanks.reduce((a, b) => a + b.items.length, 0)}`, st.diag)}
+					${step("lesson", "개념", `${ch.lesson.length}단계`, st.lesson)}
+					${step("practice", "확인 문제", `${ch.practice.length}문항`, st.practice)}
+					${step("cards", "카드", cardsOpen ? `${nCards} / ${ch.cards.length}` : `${ch.cards.length}장`, cardsOpen && nCards === ch.cards.length)}
+				</div>
+			</div></div>`;
+	}).join("")}</div>`;
+PAGE_WIRE.path = main => {
+	$$("[data-start]", main).forEach(b => b.onclick = () => startChapter(b.dataset.start));
+	$$("[data-seg]", main).forEach(b => b.onclick = () => {
+		const ch = b.dataset.ch, seg = b.dataset.seg;
+		if (seg === "cards") {
+			const L = S.lessons[ch] = S.lessons[ch] || {};
+			L.cardsOpen = true; save();
+			startCards(ch);
+		} else startChapter(ch, segStart(ch, seg));
+	});
+};
+
+PAGES.review = () => {
+	const due = dueCards(), fresh = newCardQuota();
+	const st = { new: 0, learning: 0, review: 0 };
+	Object.values(S.cards).forEach(c => st[c.state === "relearning" ? "learning" : c.state]++);
+	const unlocked = unlockedCards().length;
+	const retained = Object.values(S.cards).filter(c => c.state === "review");
+	const avgR = retained.length ? Math.round(100 * retained.reduce((a, c) => a + cardR(c), 0) / retained.length) : 0;
+	return `
+	<div class="page-head"><h1>카드 복습</h1><span class="chip">유지율 목표 ${Math.round(S.settings.retention * 100)}%</span></div>
+	<div class="grid g4">
+		<div class="card pad"><div class="stat-num">${due.length}</div><div class="stat-label">복습 예정</div></div>
+		<div class="card pad"><div class="stat-num">${fresh.length}</div><div class="stat-label">오늘 새 카드</div></div>
+		<div class="card pad"><div class="stat-num">${Object.keys(S.cards).length} / ${D.cards.length}</div><div class="stat-label">학습한 카드</div></div>
+		<div class="card pad"><div class="stat-num">${avgR}%</div><div class="stat-label">현재 기억률</div></div>
+	</div>
+	<div class="mt2 row"><button class="btn primary big" data-cards="all" data-autofocus data-key="call" ${due.length + fresh.length ? "" : "disabled"}>${ic("play", "sm")}복습 시작${glyph("a")}</button></div>
+	<h2>단원별 카드</h2>
+	<div class="card list">${D.chapters.map(ch => {
+		const open = (S.lessons[ch.id] || {}).done || (S.lessons[ch.id] || {}).cardsOpen;
+		const seen = ch.cards.filter(id => S.cards[id]).length;
+		const d = ch.cards.filter(id => S.cards[id] && S.cards[id].due <= Date.now()).length;
+		return `<button class="li" data-cards="${ch.id}" data-key="c${ch.id}"><div class="grow"><b>${chName(ch.id)}</b> <span class="muted">${esc(ch.title)}</span></div>
+			${open ? `<span class="chip">${seen} / ${ch.cards.length}</span>${d ? `<span class="chip primary">복습 ${d}</span>` : ""}` : `<span class="chip">${ic("lock", "sm")}${ch.cards.length}장</span>`}${ic("chev", "sm")}</button>`;
+	}).join("")}</div>`;
+};
+PAGE_WIRE.review = main => $$("[data-cards]", main).forEach(b => b.onclick = async () => {
+	const ch = b.dataset.cards;
+	if (ch === "all") return startCards();
+	const L = S.lessons[ch] = S.lessons[ch] || {};
+	if (!L.done && !L.cardsOpen) {
+		if (!await confirmSheet(`${chName(ch)} 카드 열기`, "열기")) return;
+		L.cardsOpen = true; save();
+	}
+	startCards(ch);
+});
+
+PAGES.killer = () => {
+	const pool = killerPool();
+	const total = D.killer.reduce((a, g) => a + g.items.length, 0);
+	const on = Object.values(S.checklist).filter(Boolean).length;
+	return `
+	<div class="page-head"><h1>킬러 노트</h1><span class="chip primary">${on} / ${total}</span></div>
+	<div class="card pad row between">
+		<div><div class="stat-num">${pool.length}</div><div class="stat-label">남은 킬러 문항</div></div>
+		<button class="btn primary big" data-killer data-autofocus data-key="kq" ${pool.length ? "" : "disabled"}>${ic("bolt", "sm")}킬러 문항 풀기</button>
+	</div>
+	${D.killer.map((g, gi) => `<h2>${esc(g.title)}</h2><div class="card">${g.items.map((it, i) => {
+		const k = `${gi}-${i}`, v = S.checklist[k];
+		return `<button class="check ${v ? "on" : ""}" data-chk="${k}" data-key="k${k}"><span class="box">${v ? ic("check", "sm") : ""}</span><span class="tx">${it}</span></button>`;
+	}).join("")}</div>`).join("")}`;
+};
+PAGE_WIRE.killer = main => {
+	const b = $("[data-killer]", main); if (b) b.onclick = () => startQuiz(killerPool().slice(0, 6), "킬러 문항");
+	$$("[data-chk]", main).forEach(c => c.onclick = () => { S.checklist[c.dataset.chk] = !S.checklist[c.dataset.chk]; save(); App.renderPage(true); });
+};
+
+PAGES.mock = () => {
+	const ses = S.mockSession, best = S.mocks.length ? Math.max(...S.mocks.map(m => m.pts)) : null;
+	const allDone = D.chapters.every(c => (S.lessons[c.id] || {}).done);
+	return `
+	<div class="page-head"><h1>실전 모의고사</h1>${best !== null ? `<span class="chip primary">최고 ${best}점</span>` : ""}</div>
+	<div class="grid g3">
+		<div class="card pad"><div class="stat-num">${D.mock.items.length}</div><div class="stat-label">문항 · 선택형 20 서답형 10</div></div>
+		<div class="card pad"><div class="stat-num">${D.mock.minutes}분</div><div class="stat-label">제한 시간</div></div>
+		<div class="card pad"><div class="stat-num">${allDone ? "준비 완료" : `${D.chapters.filter(c => (S.lessons[c.id] || {}).done).length} / 7`}</div><div class="stat-label">${allDone ? "모든 단원 학습" : "단원 학습"}</div></div>
+	</div>
+	<div class="mt2 row">
+		${ses ? `<button class="btn primary big" data-mock="resume" data-autofocus data-key="mr">${ic("play", "sm")}이어서 풀기${glyph("a")}</button>`
+			: `<button class="btn primary big" data-mock="start" data-autofocus data-key="ms">${ic("clock", "sm")}${S.mocks.length ? "다시 응시" : "응시 시작"}${glyph("a")}</button>`}
+	</div>
+	${S.mocks.length ? `<h2>응시 기록</h2><div class="card list">${S.mocks.slice().reverse().map((m, i) => `
+		<button class="li" data-res="${S.mocks.length - 1 - i}" data-key="mh${i}"><div class="grow"><b>${m.pts}점</b> <span class="muted">${esc(m.date)} · ${Math.round(m.used / 60)}분</span></div>${ic("chev", "sm")}</button>`).join("")}</div>` : ""}`;
+};
+PAGE_WIRE.mock = main => {
+	$$("[data-mock]", main).forEach(b => b.onclick = async () => {
+		if (b.dataset.mock === "start") {
+			if (!await confirmSheet(`${D.mock.minutes}분 · ${D.mock.items.length}문항`, "시작")) return;
+			S.mockSession = { start: Date.now(), answers: {}, cur: 0 }; save();
+		}
+		startMock();
+	});
+	$$("[data-res]", main).forEach(b => b.onclick = () => App.go("mock-result", { i: +b.dataset.res }));
+};
+
+PAGES["mock-result"] = ({ i }) => {
+	const m = S.mocks[i];
+	const r = mockScore(m.answers);
+	const byCh = {};
+	r.items.forEach(it => { const c = QMAP[it.id].ch; byCh[c] = byCh[c] || [0, 0]; byCh[c][0] += it.w * it.g.frac; byCh[c][1] += it.w; });
+	const mcOk = r.items.filter(it => QMAP[it.id].kind === "mc" && it.g.ok).length;
+	return `
+	<div class="page-head"><h1>모의고사 결과</h1><span class="chip">${esc(m.date)}</span></div>
+	<div class="grid g2">
+		<div class="card pad"><div class="score-big">${r.pts}<small> / ${r.max}</small></div>
+			<div class="row mt"><span class="chip primary">선택형 ${mcOk} / 20</span><span class="chip">서답형 ${Math.round(r.items.filter(it => QMAP[it.id].kind === "wr").reduce((a, it) => a + it.w * it.g.frac, 0) * 10) / 10} / 40</span><span class="chip">${Math.round(m.used / 60)}분</span></div></div>
+		<div class="card pad">${Object.keys(byCh).sort().map(c => { const p = Math.round(100 * byCh[c][0] / byCh[c][1]); return `<div class="mrow"><span>${chName(c)}</span><div class="bar"><i style="width:${p}%"></i></div><span class="v">${p}%</span></div>`; }).join("")}</div>
+	</div>
+	<h2>문항별 결과</h2>
+	<div class="card pad"><div class="navgrid">${r.items.map((it, k) => `<button class="${it.g.ok ? "ok" : it.g.frac > 0 ? "pend" : "no"}" data-rv="${k}" data-key="rv${k}">${k + 1}</button>`).join("")}</div></div>
+	<div class="mt2 row"><button class="btn primary" data-wrong data-autofocus data-key="rw">${ic("note", "sm")}틀린 문항 다시 풀기</button></div>`;
+};
+PAGE_WIRE["mock-result"] = (main, { i }) => {
+	const m = S.mocks[i];
+	$$("[data-rv]", main).forEach(b => b.onclick = () => startReview(D.mock.items, +b.dataset.rv, m.answers));
+	$("[data-wrong]", main).onclick = () => {
+		const ids = mockScore(m.answers).items.filter(it => !it.g.ok).map(it => it.id);
+		if (ids.length) startQuiz(ids, "모의고사 오답"); else toast("틀린 문항 없음");
+	};
+};
+
+PAGES.mistakes = () => {
+	const ids = mistakes(), due = dueMistakes();
+	const byCh = {};
+	ids.forEach(id => { const c = QMAP[id].ch; (byCh[c] = byCh[c] || []).push(id); });
+	return `
+	<div class="page-head"><h1>오답 노트</h1><span class="chip ${ids.length ? "bad" : ""}">${ids.length}문항</span></div>
+	<div class="card pad row between">
+		<div><div class="stat-num">${due.length}</div><div class="stat-label">오늘 다시 풀 문항</div></div>
+		<div class="row"><button class="btn" data-all data-key="ma" ${ids.length ? "" : "disabled"}>전체 풀기</button>
+		<button class="btn primary big" data-due data-autofocus data-key="md" ${due.length ? "" : "disabled"}>${ic("play", "sm")}다시 풀기</button></div>
+	</div>
+	${ids.length ? Object.keys(byCh).sort().map(c => `<h2>${chName(c)} ${esc(CHMAP[c].title)}</h2><div class="card list">${byCh[c].map(id => {
+		const q = QMAP[id], r = S.q[id];
+		return `<button class="li" data-q="${id}" data-key="q${id}"><span class="chip">${q.set === "mock" ? "모의" : "확인"} ${q.no}</span><div class="grow one">${esc(stripTags(q.stem).slice(0, 80))}</div>${r.mistake.streak ? `<span class="chip primary">${r.mistake.streak} / 2</span>` : ""}${ic("chev", "sm")}</button>`;
+	}).join("")}</div>`).join("") : `<div class="card empty mt2">${ic("check")}<div>오답 없음</div></div>`}`;
+};
+PAGE_WIRE.mistakes = main => {
+	const a = $("[data-all]", main); if (a) a.onclick = () => startQuiz(mistakes(), "오답 노트");
+	const d = $("[data-due]", main); if (d) d.onclick = () => startQuiz(dueMistakes(), "오답 다시 풀기");
+	$$("[data-q]", main).forEach(b => b.onclick = () => startQuiz([b.dataset.q], "오답 노트"));
+};
+
+PAGES.stats = () => {
+	const days = [...Array(7)].map((_, i) => addDays(dayKey(), i - 6));
+	const max = Math.max(S.settings.goal, ...days.map(d => S.xp[d] || 0));
+	const qs = Object.values(S.q), tries = qs.reduce((a, r) => a + r.tries, 0), oks = qs.reduce((a, r) => a + r.ok, 0);
+	const st = { new: D.cards.length - Object.keys(S.cards).length, learning: 0, review: 0 };
+	Object.values(S.cards).forEach(c => { if (c.state === "review") st.review++; else st.learning++; });
+	const total = Object.values(S.xp).reduce((a, b) => a + b, 0);
+	return `
+	<div class="page-head"><h1>학습 기록</h1></div>
+	<div class="grid g4">
+		<div class="card pad"><div class="stat-num">${streak()}일</div><div class="stat-label">연속 학습</div></div>
+		<div class="card pad"><div class="stat-num">${total}</div><div class="stat-label">누적 XP</div></div>
+		<div class="card pad"><div class="stat-num">${tries ? Math.round(100 * oks / tries) : 0}%</div><div class="stat-label">문항 정답률</div></div>
+		<div class="card pad"><div class="stat-num">${st.review}</div><div class="stat-label">장기 기억 카드</div></div>
+	</div>
+	<h2>최근 7일</h2>
+	<div class="card pad"><div class="week">${days.map(d => `<div class="col ${d === dayKey() ? "today" : ""}"><i style="height:${Math.max(2, 100 * (S.xp[d] || 0) / max)}%"></i><span>${+d.slice(8)}일</span></div>`).join("")}</div></div>
+	<h2>단원 숙련도</h2>
+	<div class="card pad">${D.chapters.map(ch => { const m = mastery(ch.id); return `<div class="mrow"><span>${chName(ch.id)}</span><div class="bar"><i style="width:${m}%"></i></div><span class="v">${m}%</span></div>`; }).join("")}</div>
+	<h2>카드 상태</h2>
+	<div class="grid g3"><div class="card pad"><div class="stat-num">${st.new}</div><div class="stat-label">새 카드</div></div><div class="card pad"><div class="stat-num">${st.learning}</div><div class="stat-label">학습 중</div></div><div class="card pad"><div class="stat-num">${st.review}</div><div class="stat-label">복습 단계</div></div></div>`;
+};
+
+PAGES.settings = () => {
+	const seg = (name, cur, opts) => `<div class="seg" data-seg-name="${name}">${opts.map(([v, l]) => `<button class="${String(cur) === String(v) ? "on" : ""}" data-v="${v}" data-key="${name}${v}">${l}</button>`).join("")}</div>`;
+	const pads = Input.pads();
+	return `
+	<div class="page-head"><h1>설정</h1></div>
+	<div class="card">
+		<div class="field"><div><div class="fl">시험 날짜</div><div class="fs">${ddayText(daysLeft())}</div></div><input type="date" class="date-input" value="${S.settings.examDate}" data-key="exam"></div>
+		<div class="field"><div class="fl">하루 목표</div>${seg("goal", S.settings.goal, [[100, "100 XP"], [150, "150 XP"], [250, "250 XP"]])}</div>
+		<div class="field"><div class="fl">화면</div>${seg("theme", S.settings.theme, [["auto", "자동"], ["light", "밝게"], ["dark", "어둡게"]])}</div>
+		<div class="field"><div class="fl">카드 기억률 목표</div>${seg("retention", S.settings.retention, [[0.85, "85%"], [0.9, "90%"], [0.95, "95%"]])}</div>
+	</div>
+	<h2>컨트롤러</h2>
+	<div class="card">
+		<div class="field"><div class="row"><span class="pad-dot ${pads.length ? "on" : ""}"></span><div><div class="fl">${pads.length ? esc(pads[0].id.replace(/\(.*?\)/g, "").trim() || "게임패드") : "연결 안 됨"}</div><div class="fs">${pads.length ? (S.pad ? "사용자 배치" : "기본 배치") : "8BitDo Micro · D 모드"}</div></div></div>
+		<div class="row"><button class="btn" data-calib data-key="calib">버튼 설정</button><button class="btn ghost" data-padreset data-key="padreset" ${S.pad ? "" : "disabled"}>기본값</button></div></div>
+	</div>
+	<div class="card mt">
+		<div class="map-row" style="font-weight:700;color:var(--sub)"><span>동작</span><span>컨트롤러</span><span>키보드</span></div>
+		${ACTIONS.map(a => `<div class="map-row"><span>${ACTION_NAME[a]}</span><span><span class="glyph" style="display:inline-grid">${PAD_LABEL[a]}</span></span><span><span class="glyph key" style="display:inline-grid">${KEY_LABEL[a]}</span></span></div>`).join("")}
+		<div class="map-row"><span>카드 평가</span><span><span class="glyph" style="display:inline-grid">B Y A X</span></span><span><span class="glyph key" style="display:inline-grid">1 2 3 4</span></span></div>
+	</div>
+	<h2>데이터</h2>
+	<div class="card"><div class="field"><div class="fl">학습 기록 초기화</div><button class="btn bad" data-reset data-key="reset">초기화</button></div></div>`;
+};
+PAGE_WIRE.settings = main => {
+	const ex = $(".date-input", main);
+	ex.onchange = () => { if (ex.value) { S.settings.examDate = ex.value; save(); App.renderPage(true); } };
+	$$("[data-seg-name]", main).forEach(sg => $$("button", sg).forEach(b => b.onclick = () => {
+		const n = sg.dataset.segName; let v = b.dataset.v;
+		if (n !== "theme") v = Number(v);
+		S.settings[n] = v; save(); applyTheme(); App.renderPage(true);
+	}));
+	$("[data-calib]", main).onclick = () => startCalibration();
+	const pr = $("[data-padreset]", main); if (pr) pr.onclick = () => { S.pad = null; save(); App.renderPage(true); };
+	$("[data-reset]", main).onclick = async () => {
+		if (!await confirmSheet("모든 학습 기록 삭제", "삭제")) return;
+		const keep = { settings: S.settings, pad: S.pad };
+		S = Object.assign(blank(), keep, { onboarded: true }); saveNow(); App.go("home");
+	};
+};
+
+/* ---------- 첫 실행 ---------- */
+const Onboarding = {
+	active: false, step: 0,
+	open() { this.active = true; this.step = 0; this.render(); },
+	render() {
+		let el = $(".center-screen");
+		if (!el) { el = document.createElement("div"); el.className = "center-screen"; document.body.appendChild(el); }
+		const steps = [
+			() => `<div class="brand-mark" style="width:56px;height:56px;border-radius:16px">${ic("book")}</div><h1>자료구조 2회고사</h1>
+				<div class="field" style="padding:0;border:0"><div class="fl">시험 날짜</div><input type="date" class="date-input" value="${S.settings.examDate}" id="onb-date"></div>
+				<button class="btn primary big" data-next data-autofocus>다음${glyph("a")}</button>`,
+			() => `<h1>하루 목표</h1><div class="grid g3">${[[100, "가볍게", "30분"], [150, "보통", "45분"], [250, "집중", "75분"]].map(([v, t, m]) => `<button class="card pad ${S.settings.goal === v ? "on" : ""}" data-goal="${v}" style="text-align:left;border-width:2px;${S.settings.goal === v ? "border-color:var(--primary)" : ""}"><div style="font-weight:750">${t}</div><div class="muted">${v} XP · ${m}</div></button>`).join("")}</div>
+				<button class="btn primary big" data-next>다음${glyph("a")}</button>`,
+			() => `<h1>컨트롤러</h1><div class="row"><span class="pad-dot ${Input.pads().length ? "on" : ""}"></span><span class="sub">${Input.pads().length ? "연결됨" : "8BitDo Micro · D 모드"}</span></div>
+				<div class="row"><button class="btn primary big" data-calib>버튼 설정</button><button class="btn big" data-finish data-autofocus>시작하기${glyph("a")}</button></div>`
+		];
+		el.innerHTML = `<div class="card onb pop">${steps[this.step]()}</div>`;
+		const n = $("[data-next]", el);
+		if (n) n.onclick = () => {
+			const d = $("#onb-date", el); if (d && d.value) S.settings.examDate = d.value;
+			this.step++; save(); this.render();
+		};
+		$$("[data-goal]", el).forEach(b => b.onclick = () => { S.settings.goal = +b.dataset.goal; save(); this.render(); $("[data-next]").focus(); });
+		const c = $("[data-calib]", el); if (c) c.onclick = () => startCalibration(() => this.render());
+		const f = $("[data-finish]", el); if (f) f.onclick = () => this.finish();
+		Input.paintGlyphs(el);
+		App.focusFirst(el);
+	},
+	finish() { this.active = false; S.onboarded = true; saveNow(); $(".center-screen").remove(); App.go("home"); },
+	handle(a) {
+		const el = $(".center-screen");
+		if (a === "up" || a === "left") App.move(el, -1);
+		else if (a === "down" || a === "right") App.move(el, 1);
+		else if (a === "a") { const f = document.activeElement; if (f && f !== document.body) f.click(); }
+		else if (a === "b" && this.step > 0) { this.step--; this.render(); }
+		return true;
+	}
+};
