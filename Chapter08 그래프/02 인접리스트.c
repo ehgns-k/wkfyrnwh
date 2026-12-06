@@ -1,7 +1,7 @@
 ﻿#include <stdio.h>
 #include <stdlib.h>
 
-#define MAX 4 //매크로 상수 정의 (정점 번호 1 ~ 3 사용)
+#define MAX 5 //매크로 상수 정의 (정점 번호 1 ~ 4 사용)
 
 // 1. 노드 구조체 정의 — 연결 리스트에 사용할 노드의 형태를 정의
 // int vertex; : 연결된 정점의 번호를 저장하는 변수

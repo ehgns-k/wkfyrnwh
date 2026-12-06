@@ -87,7 +87,7 @@ void printList(Node* tail) {
 		printf("%d ", curr->data);
 		curr = curr->next;
 	} while (curr != tail->next);
-	printf("(다시 head로)\n");
+	printf("\n");
 }
 
 int main() {
