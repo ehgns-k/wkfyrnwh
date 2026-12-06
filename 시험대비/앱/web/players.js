@@ -3,86 +3,232 @@
 
 const CIRCLED = ["①", "②", "③", "④", "⑤"];
 
-function playerFrame({ label = "", progress = null, count = "", right = "", body = "", foot = "", footCls = "" }) {
+function playerFrame({ label = "", progress = null, count = "", right = "", body = "", foot = "", footCls = "", wide = false }) {
 	return `
 	<div class="p-top">
-		<button class="icon-btn" data-close title="">${ic("x")}</button>
+		<button class="icon-btn" data-close tabindex="-1">${ic("x")}</button>
 		${label ? `<span class="label">${label}</span>` : ""}
 		${progress !== null ? `<div class="bar"><i style="width:${Math.round(progress * 100)}%"></i></div>` : `<div style="flex:1"></div>`}
 		${count ? `<span class="count">${count}</span>` : ""}
 		${right}
 	</div>
-	<div class="p-body"><div class="p-inner pop">${body}</div></div>
-	<div class="p-foot ${footCls}"><div class="in">${foot}</div></div>`;
+	<div class="p-body"><div class="p-inner ${wide ? "wide" : ""}">${body}</div><div class="more-mark" hidden>${ic("chev", "sm")}</div></div>
+	<div class="p-foot ${footCls}"><div class="in ${wide ? "wide" : ""}">${foot}</div></div>`;
 }
-function mountPlayer(p, html) {
+function mountPlayer(p, html, keepScroll) {
 	const el = $(".player");
+	const body0 = $(".p-body", el), top = keepScroll && body0 ? body0.scrollTop : 0;
 	el.innerHTML = html;
 	$("[data-close]", el).onclick = () => p.exit();
 	Input.paintGlyphs(el);
-	const af = $("[data-autofocus]", el) || App.focusables($(".p-foot", el))[0] || App.focusables(el)[1];
+	const af = $("[data-autofocus]", el) || App.focusables($(".p-foot", el))[0] || App.focusables(el)[0];
 	if (af) af.focus({ preventScroll: true });
-	$(".p-body", el).scrollTop = 0;
+	const body = $(".p-body", el);
+	body.style.scrollBehavior = "auto"; body.scrollTop = top; body.style.scrollBehavior = "";
+	body.onscroll = () => App.moreMark();
+	requestAnimationFrame(() => App.moreMark());
 	return el;
+}
+
+/* ---------- 코드 빈칸 그리기 ---------- */
+// code 안의 표시(⟦k⟧ 또는 [ n ])를 입력 칸으로 바꾼다. ctx는 위에 흐리게 보여 주는 전역 선언.
+function codeFillHtml(code, ctx, re, slot) {
+	const body = esc(code).replace(re, (_, k) => slot(k));
+	return `<div class="codefill">${ctx ? `<div class="ctx">${esc(ctx)}</div>` : ""}${body}</div>`;
+}
+function slotInput(attr, val, accept, res, label) {
+	const w = Math.max(7, Math.min(30, Math.max(accept.length, (val || "").length) + 3));
+	const cls = res === true ? "right" : res === false ? "wrong" : res === "wait" ? "wait" : "";
+	return `${label ? `<span class="bn">${label}</span>` : ""}<input ${attr} class="${cls}" style="width:${w}ch" value="${esc(val || "")}" autocomplete="off" spellcheck="false" ${res !== undefined ? "readonly tabindex=-1" : ""}>`;
+}
+// 틀린 칸 하나의 설명: 정답, 수업 메모, 실행 결과
+function fixHtml(label, user, acceptList, note, why, acceptKey) {
+	return `<div class="fix"><b>${label}</b><div class="grow">
+		<div><code>${esc(acceptList[0])}</code>${user ? `<span class="mine">입력 <code>${esc(user)}</code></span>` : ""}</div>
+		${why ? `<div class="why">${why}</div>` : ""}
+		${note ? `<div class="note">${esc(note)}</div>` : ""}
+	</div>${user && acceptKey && !why ? `<button class="btn sm ghost" data-accept="${esc(acceptKey)}">내 답도 맞음</button>` : ""}</div>`;
+}
+// 실행 결과를 짧은 이유로
+function whyHtml(r) {
+	if (!r || r.ok) return "";
+	if (r.stage === "compile") return `<span class="tag">컴파일 오류</span> <code>${esc(r.line)}</code>`;
+	if (r.stage === "timeout") return `<span class="tag">실행 시간 초과</span> 끝나지 않는 반복`;
+	if (r.stage === "crash") return `<span class="tag">실행 오류</span> 잘못된 메모리 접근`;
+	if (r.stage === "diff") return `<span class="tag">실행 결과 다름</span><div class="diff"><span>기대</span><code>${esc(r.exp)}</code><span>실제</span><code>${esc(r.got)}</code></div>`;
+	return "";
+}
+function acceptUser(key, val) {
+	const a = S.accept[key] = S.accept[key] || [];
+	if (!a.includes(val)) a.push(val);
+	save();
 }
 
 /* ---------- 문항 표시와 채점 ---------- */
 class QView {
-	constructor(q, ans) { this.q = q; this.ans = ans || { vals: [], self: [] }; this.phase = "answer"; this.g = null; }
+	constructor(q, ans) { this.q = q; this.ans = ans || { vals: [], self: [] }; this.phase = "answer"; this.g = null; this.showExplain = false; }
 	meta() {
 		const q = this.q;
-		return `<div class="q-meta"><span class="chip">${chName(q.ch)}</span><span class="chip">${q.set === "mock" ? "모의고사" : "확인 문제"} ${q.no}</span>${q.kind === "wr" ? `<span class="chip">서답형</span>` : ""}${q.killer ? `<span class="chip killer">${ic("bolt", "sm")}킬러</span>` : ""}</div>`;
+		return `<div class="q-meta"><span class="chip">${chName(q.ch)}</span><span class="chip">${q.set === "mock" ? "모의고사" : "확인 문제"} ${q.no}</span>${q.kind === "wr" ? `<span class="chip">서답형</span>` : ""}${q.kind === "ms" ? `<span class="chip">모두 고르기</span>` : ""}${q.killer ? `<span class="chip killer">${ic("bolt", "sm")}킬러</span>` : ""}</div>`;
+	}
+	isWide() {
+		// 코드나 긴 그림이 있는 문항은 넓은 화면에서 왼쪽 문제, 오른쪽 답으로 나눈다
+		const q = this.q;
+		const side = q.kind !== "wr" || q.parts.some(p => !p.inline);
+		return side && (!!q.code || /<pre/.test(q.stem));
+	}
+	codeHtml() {
+		const q = this.q, a = this.ans, g = this.g;
+		return codeFillHtml(q.code, q.ctx, /⟦(\d+)⟧/g, k => {
+			const i = +k, p = q.parts[i];
+			const res = g ? g.parts[i] : (this.phase === "mark" ? undefined : undefined);
+			const lock = g || this.phase === "mark" || this.phase === "wait";
+			return slotInput(`data-p="${i}"`, a.vals[i], p.accept[0], g ? res : lock ? (this.phase === "wait" ? "wait" : null) : undefined, p.label.replace(/^\(\d\)\s*/, ""));
+		});
+	}
+	optionsHtml() {
+		const q = this.q, a = this.ans, g = this.g;
+		const multi = q.kind === "ms", sel = multi ? (a.ms || []) : [a.sel];
+		return `<div class="options ${multi ? "multi" : ""}">${q.options.map((o, i) => {
+			const n = i + 1, on = sel.includes(n);
+			let cls = on ? "sel" : "";
+			if (g) {
+				const right = multi ? q.answer.includes(n) : n === q.answer;
+				cls = right ? (on || !multi ? "right" : "right missed") : on ? "wrong" : "";
+			}
+			return `<button class="opt ${cls}" data-o="${n}" ${g ? "tabindex=-1" : ""}><span class="n">${multi ? (on ? ic("check", "sm") : n) : n}</span><span>${o}</span></button>`;
+		}).join("")}</div>`;
+	}
+	partsHtml(mode) {
+		const q = this.q, a = this.ans, g = this.g;
+		const list = q.parts.map((p, i) => [p, i]).filter(([p]) => !p.inline);
+		if (!list.length) return "";
+		return `<div class="parts">${list.map(([p, i]) => {
+			const res = g ? g.parts[i] : undefined;
+			const cls = res === true ? "right" : res === false ? "wrong" : "";
+			const revealed = a.reveal || p.type === "self";
+			const lock = g || this.phase === "mark";
+			const field = p.type === "self"
+				? `<textarea data-p="${i}" ${lock ? "readonly tabindex=-1" : ""}>${esc(a.vals[i] || "")}</textarea>`
+				: `<input data-p="${i}" value="${esc(a.vals[i] || "")}" autocomplete="off" spellcheck="false" ${lock ? "readonly tabindex=-1" : ""}>`;
+			let after = "";
+			const showAns = (this.phase === "mark" && revealed) || (g && res !== true) || (mode === "review" && res !== true);
+			if (showAns) {
+				const model = p.model ? p.model : `<code>${esc(p.accept[0])}</code>`;
+				after += `<div class="ans"><span class="tag">정답</span>${model.includes("<pre") || model.includes("<p>") ? model : model}</div>`;
+			}
+			if (this.phase === "mark" && revealed && a.self[i] === undefined)
+				after += `<div class="self-mark"><button class="btn ok" data-mark="${i}:1">${ic("check", "sm")}맞음</button><button class="btn" data-mark="${i}:0">${ic("x", "sm")}틀림</button></div>`;
+			return `<div class="part ${cls}"><div class="pl">${p.label}</div>${field}${after}</div>`;
+		}).join("")}</div>`;
+	}
+	// 코드 칸 중 틀린 것의 설명
+	codeFixesHtml() {
+		const q = this.q, a = this.ans, g = this.g;
+		if (!g || !q.code) return "";
+		const jr = a.jr || {};
+		const wrong = q.parts.map((p, i) => [p, i]).filter(([p, i]) => p.inline && g.parts[i] === false);
+		if (!wrong.length) return "";
+		return `<div class="fixes">${wrong.map(([p, i]) => fixHtml(p.label.replace(/^\(\d\)\s*/, ""), (a.vals[i] || "").trim(), p.accept, null, whyHtml(jr[i]), `${q.id}:${i}:${(a.vals[i] || "").trim()}`)).join("")}</div>`;
 	}
 	html(mode) {
-		const q = this.q, a = this.ans, g = this.g;
-		let out = this.meta() + `<div class="prose">${q.stem}</div>`;
-		if (q.kind === "mc") {
-			out += `<div class="options">${q.options.map((o, i) => {
-				let cls = a.sel === i + 1 ? "sel" : "";
-				if (g) cls = i + 1 === q.answer ? "right" : a.sel === i + 1 ? "wrong" : "";
-				return `<button class="opt ${cls}" data-o="${i + 1}" ${g ? "tabindex=-1" : ""}><span class="n">${i + 1}</span><span>${o}</span></button>`;
-			}).join("")}</div>`;
-		} else {
-			out += `<div class="parts">${q.parts.map((p, i) => {
-				const res = g ? g.parts[i] : undefined;
-				const cls = res === true ? "right" : res === false ? "wrong" : "";
-				const revealed = a.reveal || p.type === "self";
-				let field;
-				if (p.type === "self") field = `<textarea data-p="${i}" ${g || this.phase === "mark" ? "readonly" : ""}>${esc(a.vals[i] || "")}</textarea>`;
-				else field = `<input data-p="${i}" value="${esc(a.vals[i] || "")}" autocomplete="off" spellcheck="false" ${g || this.phase === "mark" ? "readonly tabindex=-1" : ""}>`;
-				let after = "";
-				const showAns = (this.phase === "mark" && (revealed && res !== true)) || (g && res !== true);
-				if (showAns || (mode === "review" && res !== true)) {
-					const model = p.model ? p.model : p.accept.length ? `<code>${esc(p.accept[0])}</code>` : "해설 참고";
-					after += `<div class="ans">정답 ${model.includes("\n") ? `<pre>${model}</pre>` : model}</div>`;
-				}
-				if (this.phase === "mark" && revealed && a.self[i] === undefined) {
-					after += `<div class="self-mark"><button class="btn ok" data-mark="${i}:1">${ic("check", "sm")}맞음</button><button class="btn" data-mark="${i}:0">${ic("x", "sm")}틀림</button></div>`;
-				}
-				return `<div class="part ${cls}"><div class="pl">${p.label}</div>${field}${after}</div>`;
-			}).join("")}</div>`;
+		const q = this.q, g = this.g;
+		const left = this.meta() + `<div class="prose">${q.stem}</div>` + (q.code ? this.codeHtml() : "");
+		let right = "";
+		if (q.kind === "mc" || q.kind === "ms") right += this.optionsHtml();
+		else right += this.codeFixesHtml() + this.partsHtml(mode);
+		if (q.refs) right += `<div class="row mt"><button class="btn ghost" data-refs>${ic("book", "sm")}코드 보기${glyph(q.set === "mock" && mode === "exam" ? "select" : "y")}</button></div>`;
+		if (g || mode === "review" || mode === "mark") {
+			const open = this.showExplain || mode === "review" || mode === "mark";
+			right += open
+				? `<div class="explain"><div class="h">${ic("book", "sm")}해설</div><div class="prose">${q.explain}</div></div>`
+				: `<div class="row mt"><button class="btn ghost" data-explain>${ic("book", "sm")}해설${glyph("x")}</button></div>`;
 		}
-		if (g || mode === "review") out += `<div class="explain"><div class="h">${ic("book", "sm")}해설</div><div class="prose">${q.explain}</div></div>`;
-		return out;
+		if (this.isWide()) return `<div class="qgrid"><div class="qa">${left}</div><div class="qb">${right}</div></div>`;
+		return left + right;
 	}
 	wire(root, onChange) {
-		$$("[data-o]", root).forEach(b => b.onclick = () => { if (this.g) return; this.ans.sel = +b.dataset.o; onChange("sel"); });
-		$$("[data-p]", root).forEach(el => el.oninput = () => { this.ans.vals[+el.dataset.p] = el.value; onChange("input", true); });
+		const q = this.q;
+		$$("[data-o]", root).forEach(b => b.onclick = () => {
+			if (this.g) return;
+			const n = +b.dataset.o;
+			if (q.kind === "ms") { const s = new Set(this.ans.ms || []); s.has(n) ? s.delete(n) : s.add(n); this.ans.ms = [...s].sort(); }
+			else this.ans.sel = n;
+			onChange("sel", false, n);
+		});
+		$$("[data-p]", root).forEach(el => el.oninput = () => {
+			this.ans.vals[+el.dataset.p] = el.value;
+			if (el.closest(".codefill")) el.style.width = Math.max(7, Math.min(30, Math.max(q.parts[+el.dataset.p].accept[0].length, el.value.length) + 3)) + "ch";
+			onChange("input", true);
+		});
 		$$("[data-mark]", root).forEach(b => b.onclick = () => { const [i, v] = b.dataset.mark.split(":"); this.ans.self[+i] = v === "1"; onChange("mark"); });
+		$$("[data-explain]", root).forEach(b => b.onclick = () => { this.showExplain = true; onChange("explain"); });
+		$$("[data-refs]", root).forEach(b => b.onclick = () => openRefs(q));
+		$$("[data-accept]", root).forEach(b => b.onclick = () => {
+			const [id, i, ...v] = b.dataset.accept.split(":");
+			acceptUser(`${id}:${i}`, v.join(":"));
+			onChange("accept");
+		});
+	}
+	toggleOpt(n) {
+		const q = this.q;
+		if (this.g || n > q.options.length) return false;
+		if (q.kind === "ms") { const s = new Set(this.ans.ms || []); s.has(n) ? s.delete(n) : s.add(n); this.ans.ms = [...s].sort(); }
+		else this.ans.sel = n;
+		return true;
 	}
 	needsMark() {
-		if (this.q.kind === "mc") return false;
-		return this.q.parts.some((p, i) => (p.type === "self" || this.ans.reveal) && this.ans.self[i] === undefined);
+		if (this.q.kind !== "wr") return false;
+		return this.q.parts.some((p, i) => (p.type === "self" || (this.ans.reveal && !p.inline)) && this.ans.self[i] === undefined);
 	}
 	answered() {
-		if (this.q.kind === "mc") return !!this.ans.sel;
-		return this.ans.reveal || this.q.parts.some((p, i) => (this.ans.vals[i] || "").trim());
+		const q = this.q, a = this.ans;
+		if (q.kind === "mc") return !!a.sel;
+		if (q.kind === "ms") return !!(a.ms && a.ms.length);
+		return a.reveal || q.parts.some((p, i) => (a.vals[i] || "").trim());
 	}
+}
+
+/* 수업 코드 보기 */
+function openRefs(q) {
+	if (!q.refs) return;
+	const ov = document.createElement("div");
+	ov.className = "overlay";
+	ov.innerHTML = `<div class="card refs" tabindex="-1"><div class="row between"><b>코드 보기</b><span class="muted">${q.refs.map(r => esc(r.name)).join(" · ")}</span></div>
+		<div class="refs-body">${q.refs.map(r => `<pre class="code">${esc(r.code)}</pre>`).join("")}</div></div>`;
+	document.body.appendChild(ov);
+	const box = $(".refs-body", ov), prev = document.activeElement;
+	const close = () => { ov.remove(); App.overlay = null; if (prev && prev.isConnected) prev.focus({ preventScroll: true }); };
+	ov.onclick = e => { if (e.target === ov) close(); };
+	$(".refs", ov).focus();
+	App.overlay = {
+		handle(a) {
+			const h = box.clientHeight;
+			if (a === "down") box.scrollBy({ top: h * 0.4, behavior: "smooth" });
+			else if (a === "up") box.scrollBy({ top: -h * 0.4, behavior: "smooth" });
+			else if (a === "r2") box.scrollBy({ top: h * 0.9, behavior: "smooth" });
+			else if (a === "l2") box.scrollBy({ top: -h * 0.9, behavior: "smooth" });
+			else if (["a", "b", "y", "select", "start"].includes(a)) close();
+			return true;
+		}
+	};
+}
+
+/* 코드 칸 채점: 같은 뜻의 식 → 바로 정답, 아니면 컴파일러로 실행해 본다 */
+async function judgeParts(q, ans) {
+	const g = gradeQ(q, ans);
+	if (!q.judge || !Judge.ready) return g;
+	const jobs = q.parts.map((p, i) => [p, i]).filter(([p, i]) => p.type === "code" && g.parts[i] === false && (ans.vals[i] || "").trim());
+	if (!jobs.length) return g;
+	ans.jr = ans.jr || {};
+	await Promise.all(jobs.map(async ([p, i]) => { ans.jr[i] = await Judge.check(q.judge, "p" + i, ans.vals[i]); }));
+	return gradeQ(q, ans);
 }
 
 /* 즉시 채점 방식 문제 풀이 (단원 확인 문제, 킬러, 오답) */
 class PracticeStep {
 	constructor(q, done) { this.v = new QView(q); this.done = done; this.recorded = false; }
+	isDone() { return this.v.phase === "result"; }
 	render(frame) {
 		const v = this.v, q = v.q;
 		let foot = "", footCls = "";
@@ -90,6 +236,8 @@ class PracticeStep {
 			foot = `<div class="grow"></div>` +
 				(q.kind === "wr" ? `<button class="btn" data-reveal>정답 보기${glyph("x")}</button>` : "") +
 				`<button class="btn primary big" data-check ${v.answered() ? "" : "disabled"}>확인${glyph("a")}</button>`;
+		} else if (v.phase === "wait") {
+			foot = `<div class="grow verdict">${ic("clock")}채점 중</div>`;
 		} else if (v.phase === "mark") {
 			foot = `<div class="grow verdict">${ic("target")}자가 채점</div>`;
 		} else {
@@ -98,22 +246,27 @@ class PracticeStep {
 			const word = g.ok ? "정답" : g.frac > 0 ? "부분 정답" : "오답";
 			foot = `<div class="grow verdict">${ic(g.ok ? "check" : "x")}${word}</div><button class="btn ${g.ok ? "ok" : "bad"} big" data-next data-autofocus>계속${glyph("a")}</button>`;
 		}
-		const el = frame(this.v.html("practice"), foot, footCls);
+		const el = frame(v.html("practice"), foot, footCls, v.isWide());
 		v.wire(el, (what, quiet) => {
-			if (what === "sel") { this.rerender(); const c = $("[data-check]", el.isConnected ? $(".player") : el); if (c) c.focus(); return; }
+			if (what === "sel") {
+				this.rerender();
+				if (q.kind === "mc") { const c = $("[data-check]"); if (c) c.focus(); }
+				return;
+			}
 			if (what === "mark") { if (!v.needsMark()) this.finish(); else this.rerender(); return; }
-			if (quiet) { const c = $("[data-check]", $(".player")); if (c) c.disabled = !v.answered(); }
+			if (what === "accept") { this.finish(true); return; }
+			if (what === "explain") { this.rerender(); const ex = $(".player .explain"); if (ex) ex.scrollIntoView({ block: "nearest", behavior: "smooth" }); return; }
+			if (quiet) { const c = $("[data-check]"); if (c) c.disabled = !v.answered(); }
 		});
 		const p = $(".player");
 		const ck = $("[data-check]", p); if (ck) ck.onclick = () => this.check();
 		const rv = $("[data-reveal]", p); if (rv) rv.onclick = () => this.reveal();
 		const nx = $("[data-next]", p); if (nx) nx.onclick = () => this.done(v.g.ok);
-		if (v.phase === "answer") {
-			const sel = $(".opt.sel", p) ? $("[data-check]", p) : null;
-			const first = sel || $("[data-p]", p) || $("[data-o]", p);
+		if (v.phase === "answer" && !this.keepFocus) {
+			const first = (q.kind === "mc" && v.ans.sel) ? ck : (q.kind === "ms" && this.lastOpt) ? $(`[data-o="${this.lastOpt}"]`, p) : ($("[data-p]:not([readonly])", p) || $("[data-o]", p));
 			if (first) first.focus({ preventScroll: true });
 		}
-		if (v.phase === "mark") { const m = $("[data-mark]", p); if (m) { m.focus(); m.scrollIntoView({ block: "center" }); } }
+		if (v.phase === "mark") { const m = $("[data-mark]", p); if (m) { m.focus({ preventScroll: true }); m.scrollIntoView({ block: "nearest" }); } }
 	}
 	check() {
 		if (!this.v.answered()) return;
@@ -121,52 +274,65 @@ class PracticeStep {
 		this.finish();
 	}
 	reveal() { this.v.ans.reveal = true; this.v.phase = "mark"; this.rerender(); }
-	finish() {
-		this.v.g = gradeQ(this.v.q, this.v.ans);
-		this.v.phase = "result";
-		if (!this.recorded) { recordQ(this.v.q.id, this.v.g.ok); this.recorded = true; }
-		this.rerender();
-		const ex = $(".player .explain"); if (ex && !this.v.g.ok) ex.scrollIntoView({ block: "nearest" });
+	async finish(again) {
+		const v = this.v;
+		v.phase = "wait"; this.rerender();
+		v.g = again ? gradeQ(v.q, v.ans) : await judgeParts(v.q, v.ans);
+		v.phase = "result";
+		if (!this.recorded) { recordQ(v.q.id, v.g.ok); this.recorded = true; }
+		else if (again && v.g.ok) { const r = S.q[v.q.id]; if (r) { r.last = true; if (r.mistake && r.tries === 1) delete r.mistake; save(); } }
+		if (App.player && $(".player")) this.rerender();
 	}
 	handle(a) {
-		const v = this.v;
+		const v = this.v, q = v.q;
 		if (v.phase === "answer") {
-			if (/^num[1-5]$/.test(a) && v.q.kind === "mc") { v.ans.sel = +a.slice(3); this.rerender(); $("[data-check]", $(".player")).focus(); return true; }
-			if (a === "x" && v.q.kind === "wr") { this.reveal(); return true; }
+			if (/^num[1-5]$/.test(a) && q.options) {
+				const n = +a.slice(3);
+				if (v.toggleOpt(n)) { this.lastOpt = n; this.keepFocus = true; this.rerender(); this.keepFocus = false; const c = $("[data-check]"); if (c) c.focus({ preventScroll: true }); }
+				return true;
+			}
+			if (a === "x" && q.kind === "wr") { this.reveal(); return true; }
 			if (a === "a") {
 				const el = document.activeElement;
-				if (el && el.dataset.p !== undefined && el.tagName === "INPUT") {
-					const list = $$("[data-p]", $(".player"));
+				if (el && el.dataset.o && q.kind === "ms") { const n = +el.dataset.o; v.toggleOpt(n); this.lastOpt = n; this.rerender(); return true; }
+				if (el && el.dataset.p !== undefined) {
+					const list = $$("[data-p]:not([readonly])", $(".player"));
 					const i = list.indexOf(el);
 					if (i < list.length - 1) list[i + 1].focus(); else this.check();
 					return true;
 				}
 			}
+		} else if (v.phase === "result") {
+			if (a === "x" && !v.showExplain) { v.showExplain = true; this.rerender(); const ex = $(".player .explain"); if (ex) ex.scrollIntoView({ block: "nearest", behavior: "smooth" }); return true; }
 		}
+		if (a === "y" && q.refs) { openRefs(q); return true; }
+		if (v.phase === "wait") return true;
 		return false;
 	}
 }
 
 /* ---------- 코드 빈칸 ---------- */
+// 단원 진단과 '코드 빈칸 복습'에서 쓴다. 칸마다 같은 뜻의 식은 정답으로 본다.
 class BlankStep {
-	constructor(set, done) { this.set = set; this.done = done; this.vals = {}; this.res = null; }
+	constructor(set, done) { this.set = set; this.done = done; this.vals = {}; this.res = null; this.jr = {}; this.wait = false; }
+	key() { return "b" + this.set.items[0].n; }
+	isDone() { return !!this.res; }
+	accepts(it) { return it.accept.concat(S.accept["b:" + it.n] || []); }
 	codeHtml() {
-		let code = esc(this.set.code);
-		return code.replace(/\[ (\d+) \]/g, (_, n) => {
-			const acc = this.set.items.find(i => i.n === +n).accept[0];
-			const w = Math.max(6, Math.min(30, acc.length + 2));
-			const cls = this.res ? (this.res[n] ? "right" : "wrong") : "";
-			return `<span class="bn">${n}</span><input data-n="${n}" class="${cls}" style="width:${w}ch" value="${esc(this.vals[n] || "")}" autocomplete="off" spellcheck="false" ${this.res ? "readonly tabindex=-1" : ""}>`;
+		return codeFillHtml(this.set.code, this.set.ctx, /\[ (\d+) \]/g, n => {
+			const it = this.set.items.find(i => i.n === +n);
+			return slotInput(`data-n="${n}"`, this.vals[n], it.accept[0], this.res ? this.res[n] : this.wait ? "wait" : undefined, n);
 		});
 	}
 	render(frame, meta) {
 		const r = this.res;
 		const wrong = r ? this.set.items.filter(i => !r[i.n]) : [];
 		const body = `<div class="kicker">${meta}</div><h1 class="step-title">${esc(this.set.title)}</h1>
-			<div class="codefill">${this.codeHtml()}</div>
-			${r && wrong.length ? `<div class="fixes">${wrong.map(i => `<div class="fix"><b>${i.n}</b><div><code>${esc(i.accept[0])}</code>${i.note ? `<div class="note">${esc(i.note)}</div>` : ""}</div></div>`).join("")}</div>` : ""}`;
+			${this.codeHtml()}
+			${r && wrong.length ? `<div class="fixes">${wrong.map(i => fixHtml(i.n, (this.vals[i.n] || "").trim(), i.accept, i.note, whyHtml(this.jr[i.n]), `b:${i.n}:${(this.vals[i.n] || "").trim()}`)).join("")}</div>` : ""}`;
 		let foot, cls = "";
-		if (!r) foot = `<div class="grow"></div><button class="btn primary big" data-check>확인${glyph("a")}</button>`;
+		if (this.wait) foot = `<div class="grow verdict">${ic("clock")}채점 중</div>`;
+		else if (!r) foot = `<div class="grow"></div><button class="btn" data-reveal>정답 보기${glyph("x")}</button><button class="btn primary big" data-check>확인${glyph("a")}</button>`;
 		else {
 			const ok = this.set.items.length - wrong.length;
 			cls = wrong.length ? "bad" : "ok";
@@ -174,33 +340,61 @@ class BlankStep {
 		}
 		frame(body, foot, cls);
 		const p = $(".player");
-		$$("[data-n]", p).forEach(el => el.oninput = () => this.vals[el.dataset.n] = el.value);
+		$$("[data-n]", p).forEach(el => el.oninput = () => {
+			this.vals[el.dataset.n] = el.value;
+			const it = this.set.items.find(i => i.n === +el.dataset.n);
+			el.style.width = Math.max(7, Math.min(30, Math.max(it.accept[0].length, el.value.length) + 3)) + "ch";
+		});
 		const ck = $("[data-check]", p); if (ck) ck.onclick = () => this.check();
+		const rv = $("[data-reveal]", p); if (rv) rv.onclick = () => this.check(true);
 		const nx = $("[data-next]", p); if (nx) nx.onclick = () => this.done(wrong.length === 0);
-		if (!r) { const f = $("[data-n]", p); if (f) f.focus({ preventScroll: true }); }
+		$$("[data-accept]", p).forEach(b => b.onclick = () => {
+			const [, n, ...v] = b.dataset.accept.split(":");
+			acceptUser("b:" + n, v.join(":"));
+			this.grade(false);
+			this.rerender();
+		});
+		if (!r && !this.wait) { const f = $("[data-n]", p); if (f) f.focus({ preventScroll: true }); }
 	}
-	check() {
+	grade(record) {
 		this.res = {};
 		let ok = 0;
 		for (const it of this.set.items) {
 			const v = (this.vals[it.n] || "").trim();
-			const good = !!v && it.accept.some(a => norm.code(a) === norm.code(v));
+			const good = !!v && (CCanon.equal(v, this.accepts(it)) || !!(this.jr[it.n] && this.jr[it.n].ok));
 			this.res[it.n] = good;
-			const b = S.blanks[it.n] || { tries: 0 };
-			b.tries++; b.ok = good; S.blanks[it.n] = b;
+			if (record) { const b = S.blanks[it.n] || { tries: 0 }; b.tries++; b.ok = good; S.blanks[it.n] = b; }
+			else if (good && S.blanks[it.n]) S.blanks[it.n].ok = true;
 			if (good) ok++;
 		}
+		return ok;
+	}
+	async check(giveUp) {
+		if (giveUp) for (const it of this.set.items) if (!(this.vals[it.n] || "").trim()) this.vals[it.n] = "";
+		this.wait = true; this.rerender();
+		const key = this.key();
+		if (this.set.judge && Judge.ready) {
+			const todo = this.set.items.filter(it => { const v = (this.vals[it.n] || "").trim(); return v && !CCanon.equal(v, this.accepts(it)); });
+			await Promise.all(todo.map(async it => { this.jr[it.n] = await Judge.check(this.set.judge, String(it.n), this.vals[it.n]); }));
+		}
+		this.wait = false;
+		const ok = this.grade(true);
+		recordCode(key, ok === this.set.items.length);
 		addXP(2 * ok + 3);
 		save();
-		this.rerender();
+		if (App.player && $(".player")) this.rerender();
 	}
 	handle(a) {
-		if (a === "a" && !this.res) {
-			const el = document.activeElement;
-			if (el && el.dataset.n) {
-				const list = $$("[data-n]", $(".player")), i = list.indexOf(el);
-				if (i < list.length - 1) list[i + 1].focus(); else this.check();
-				return true;
+		if (this.wait) return true;
+		if (!this.res) {
+			if (a === "x") { this.check(true); return true; }
+			if (a === "a") {
+				const el = document.activeElement;
+				if (el && el.dataset.n) {
+					const list = $$("[data-n]", $(".player")), i = list.indexOf(el);
+					if (i < list.length - 1) list[i + 1].focus(); else this.check();
+					return true;
+				}
 			}
 		}
 		return false;
@@ -214,24 +408,44 @@ function startChapter(chId, pos) {
 	else if (L.done) L.pos = 0;
 	App.openPlayer(new LessonPlayer(chId));
 }
+// L/R로 앞뒤 단계를 오간다. 이미 푼 문제는 결과를 그대로 다시 보여 준다.
 class LessonPlayer {
-	constructor(chId) { this.ch = CHMAP[chId]; this.flow = flowOf(chId); this.L = S.lessons[chId]; this.step = null; this.diag = { ok: 0, n: 0 }; }
+	constructor(chId) { this.ch = CHMAP[chId]; this.flow = flowOf(chId); this.L = S.lessons[chId]; this.step = null; this.steps = {}; }
 	get pos() { return this.L.pos || 0; }
 	set pos(v) { this.L.pos = v; save(); }
-	frame(body, foot, footCls) {
-		const segName = { diag: "진단", lesson: "개념", practice: "확인 문제", done: "완료" };
+	segName(it) { return { diag: "진단", lesson: "개념", practice: "확인 문제", done: "완료" }[it.seg]; }
+	frame(body, foot, footCls, wide) {
 		const cur = this.flow[this.pos];
-		return mountPlayer(this, playerFrame({ label: `${chName(this.ch.id)} · ${segName[cur.seg]}`, progress: this.pos / (this.flow.length - 1), count: `${this.pos + 1} / ${this.flow.length}`, body, foot, footCls }));
+		const nav = `<button class="btn ghost" data-prev ${this.pos ? "" : "disabled"} tabindex="-1">${ic("back", "sm")}${glyph("l")}</button>`;
+		const nav2 = `<button class="btn ghost" data-fwd ${this.pos < this.flow.length - 1 ? "" : "disabled"} tabindex="-1">${glyph("r")}${ic("chev", "sm")}</button>`;
+		const el = mountPlayer(this, playerFrame({
+			label: `${chName(this.ch.id)} · ${this.segName(cur)}`, progress: this.pos / (this.flow.length - 1), count: `${this.pos + 1} / ${this.flow.length}`,
+			right: `<button class="btn ghost" data-toc tabindex="-1">${ic("list", "sm")}목차${glyph("start")}</button>`,
+			body, foot: nav + foot + nav2, footCls, wide
+		}), this.keepScroll);
+		this.keepScroll = false;
+		$("[data-prev]", el).onclick = () => this.go(this.pos - 1);
+		$("[data-fwd]", el).onclick = () => this.go(this.pos + 1);
+		$("[data-toc]", el).onclick = () => this.toc();
+		return el;
+	}
+	stepTitle(it) {
+		const ch = this.ch;
+		if (it.t === "blank") return `코드 빈칸 · ${ch.blanks[it.i].title}`;
+		if (it.t === "gate") return "진단 결과";
+		if (it.t === "step") return ch.lesson[it.i].title;
+		if (it.t === "q") { const q = QMAP[it.id]; return `${q.no}번 ${stripTags(q.stem).replace(/\s+/g, " ").slice(0, 34)}`; }
+		return "완료";
 	}
 	render() {
 		const it = this.flow[this.pos], ch = this.ch;
 		const seg = (s) => this.flow.filter(f => f.seg === s);
 		const idxIn = (s) => seg(s).indexOf(it) + 1;
-		const fr = (b, f, c) => this.frame(b, f, c);
+		const fr = (b, f, c, w) => this.frame(b, f, c, w);
 		if (it.t === "blank") {
-			this.step = new BlankStep(ch.blanks[it.i], ok => this.next());
-			this.step.rerender = () => this.step.render(fr, `진단 · 코드 빈칸 ${idxIn("diag")} / ${ch.blanks.length}`);
-			this.step.rerender();
+			this.step = this.steps[this.pos] = this.steps[this.pos] || new BlankStep(ch.blanks[it.i], () => this.next());
+			this.step.rerender = () => { this.keepScroll = true; this.step.render(fr, `진단 · 코드 빈칸 ${idxIn("diag")} / ${ch.blanks.length}`); };
+			this.step.render(fr, `진단 · 코드 빈칸 ${idxIn("diag")} / ${ch.blanks.length}`);
 		} else if (it.t === "gate") {
 			this.step = null;
 			const ns = ch.blanks.flatMap(b => b.items.map(i => i.n));
@@ -239,24 +453,24 @@ class LessonPlayer {
 			const all = ok === ns.length;
 			const body = `<div class="done-screen"><div class="kicker">진단 결과</div><div class="score-big">${ok}<small> / ${ns.length}</small></div>
 				<div class="kpis"><div class="kpi"><b>${Math.round(100 * ok / ns.length)}%</b><span>정답률</span></div><div class="kpi"><b>${ch.lesson.length}</b><span>개념 단계</span></div><div class="kpi"><b>${ch.practice.length}</b><span>확인 문제</span></div></div></div>`;
-			const foot = `<div class="grow"></div><button class="btn ${all ? "" : "primary"} big" data-lesson ${all ? "" : "data-autofocus"}>개념 학습${glyph(all ? "x" : "a")}</button><button class="btn ${all ? "primary" : ""} big" data-skip ${all ? "data-autofocus" : ""}>확인 문제로${all ? glyph("a") : ""}</button>`;
+			const foot = `<div class="grow"></div><button class="btn ${all ? "" : "primary"} big" data-lesson ${all ? "" : "data-autofocus"}>개념 학습${glyph(all ? "x" : "a")}</button><button class="btn ${all ? "primary" : ""} big" data-skip ${all ? "data-autofocus" : ""}>확인 문제로${all ? glyph("a") : glyph("x")}</button>`;
 			this.frame(body, foot);
 			$("[data-lesson]").onclick = () => this.next();
-			$("[data-skip]").onclick = () => { this.L.skipped = true; this.pos = segStart(ch.id, "practice"); this.render(); };
+			$("[data-skip]").onclick = () => { this.L.skipped = true; this.go(segStart(ch.id, "practice")); };
 			this.gateAll = all;
 		} else if (it.t === "step") {
 			this.step = null;
 			const s = ch.lesson[it.i];
 			const body = `<div class="kicker">개념 ${idxIn("lesson")} / ${ch.lesson.length}</div><h1 class="step-title">${esc(s.title)}</h1><div class="prose">${s.html}</div>`;
-			const foot = `<button class="btn ghost" data-prev ${idxIn("lesson") === 1 ? "disabled" : ""}>${ic("back", "sm")}이전${glyph("l")}</button><div class="grow"></div><button class="btn primary big" data-next data-autofocus>계속${glyph("a")}</button>`;
+			const foot = `<div class="grow"></div><button class="btn primary big" data-next data-autofocus>계속${glyph("a")}</button>`;
 			const el = this.frame(body, foot);
-			$$(".prose img", el).forEach(img => { img.tabIndex = 0; img.dataset.f = 1; img.onkeydown = null; });
-			$("[data-next]").onclick = () => { addXP(3); this.next(); };
-			$("[data-prev]").onclick = () => this.prev();
+			$$(".prose img", el).forEach(img => { img.tabIndex = 0; img.dataset.f = 1; img.onclick = () => openLightbox(img.src); });
+			$("[data-next]").onclick = () => { if (!this.seen(it)) addXP(3); this.next(); };
 		} else if (it.t === "q") {
-			this.step = new PracticeStep(QMAP[it.id], ok => this.next());
-			this.step.rerender = () => this.step.render((b, f, c) => this.frame(`<div class="kicker">확인 문제 ${idxIn("practice")} / ${ch.practice.length}</div>` + b, f, c));
-			this.step.rerender();
+			this.step = this.steps[this.pos] = this.steps[this.pos] || new PracticeStep(QMAP[it.id], () => this.next());
+			const k = `<div class="kicker">확인 문제 ${idxIn("practice")} / ${ch.practice.length}</div>`;
+			this.step.rerender = () => { this.keepScroll = true; this.step.render((b, f, c, w) => this.frame(k + b, f, c, w)); };
+			this.step.render((b, f, c, w) => this.frame(k + b, f, c, w));
 		} else {
 			this.step = null;
 			const first = !this.L.done;
@@ -272,22 +486,55 @@ class LessonPlayer {
 			$("[data-cards]").onclick = () => { this.L.pos = 0; save(); App.closePlayer(() => startCards(ch.id)); };
 		}
 	}
-	next() { if (this.pos < this.flow.length - 1) { this.pos = this.pos + 1; this.render(); } }
-	prev() {
-		const it = this.flow[this.pos];
-		if (it.t === "step" && this.pos > 0 && this.flow[this.pos - 1].t === "step") { this.pos = this.pos - 1; this.render(); }
+	seen(it) { this.L.seen = this.L.seen || {}; const k = it.t + (it.i ?? it.id); const s = !!this.L.seen[k]; this.L.seen[k] = 1; return s; }
+	go(p) { if (p >= 0 && p < this.flow.length && p !== this.pos) { this.pos = p; this.render(); } }
+	next() { this.go(this.pos + 1); }
+	async toc() {
+		const items = this.flow.map((it, k) => {
+			const st = this.steps[k];
+			const mark = k === this.pos ? "▶ " : st && st.isDone && st.isDone() ? "✓ " : "";
+			return { label: `${mark}${this.segName(it)} · ${this.stepTitle(it)}`, value: k, primary: k === this.pos };
+		});
+		const v = await openSheet("목차", items, true);
+		if (v !== null && v !== undefined) this.go(v);
 	}
 	handle(a) {
 		const it = this.flow[this.pos];
 		if (this.step && this.step.handle(a)) return true;
-		if (it.t === "step") {
-			if (a === "l") { this.prev(); return true; }
-			if (a === "r") { addXP(3); this.next(); return true; }
-			if (a === "a" && document.activeElement && document.activeElement.tagName === "IMG") { openLightbox(document.activeElement.src); return true; }
-		}
+		if (a === "l") { this.go(this.pos - 1); return true; }
+		if (a === "r") { this.go(this.pos + 1); return true; }
+		if (a === "start") { this.toc(); return true; }
+		if (it.t === "step" && a === "a" && document.activeElement && document.activeElement.tagName === "IMG") { openLightbox(document.activeElement.src); return true; }
 		if (it.t === "gate" && a === "x") { $(this.gateAll ? "[data-lesson]" : "[data-skip]").click(); return true; }
 		if (it.t === "done" && a === "x") { $("[data-cards]").click(); return true; }
 		return false;
+	}
+	exit() { saveNow(); App.closePlayer(); }
+}
+
+/* ---------- 코드 빈칸 복습 ---------- */
+// 단원 진단에서 틀린 코드는 다음 날, 맞힌 코드는 간격을 늘려 다시 쓴다.
+function startCodeReview(keys) {
+	const sets = (keys || dueCode()).map(k => blankSet(k)).filter(Boolean);
+	if (!sets.length) { toast("복습할 코드 없음"); return; }
+	App.openPlayer(new CodePlayer(sets));
+}
+class CodePlayer {
+	constructor(sets) { this.sets = sets; this.i = 0; this.ok = 0; this.step = null; }
+	render() {
+		if (this.i >= this.sets.length) return this.finish();
+		this.step = new BlankStep(this.sets[this.i], ok => { if (ok) this.ok++; this.i++; this.render(); });
+		const fr = (b, f, c) => mountPlayer(this, playerFrame({ label: "코드 빈칸 복습", progress: this.i / this.sets.length, count: `${this.i + 1} / ${this.sets.length}`, body: b, foot: f, footCls: c }), this.keep);
+		this.step.rerender = () => { this.keep = true; this.step.render(fr, chName(this.sets[this.i].ch)); this.keep = false; };
+		this.step.render(fr, chName(this.sets[this.i].ch));
+	}
+	handle(a) { return this.step ? this.step.handle(a) : false; }
+	finish() {
+		this.step = null;
+		const body = `<div class="done-screen"><div class="done-badge">${ic("check")}</div><h1>코드 빈칸 복습 완료</h1>
+			<div class="kpis"><div class="kpi"><b>${this.ok} / ${this.sets.length}</b><span>전부 정답</span></div><div class="kpi"><b>${dueCode().length}</b><span>남은 복습</span></div></div></div>`;
+		mountPlayer(this, playerFrame({ label: "코드 빈칸 복습", progress: 1, body, foot: `<div class="grow"></div><button class="btn primary big" data-autofocus data-end>완료${glyph("a")}</button>` }));
+		$("[data-end]").onclick = () => App.closePlayer();
 	}
 	exit() { saveNow(); App.closePlayer(); }
 }
@@ -366,12 +613,12 @@ function startQuiz(ids, title) {
 }
 class QuizPlayer {
 	constructor(ids, title) { this.ids = ids; this.title = title; this.i = 0; this.ok = 0; this.step = null; }
-	frame(b, f, c) { return mountPlayer(this, playerFrame({ label: this.title, progress: this.i / this.ids.length, count: `${this.i + 1} / ${this.ids.length}`, body: b, foot: f, footCls: c })); }
+	frame(b, f, c, w) { const el = mountPlayer(this, playerFrame({ label: this.title, progress: this.i / this.ids.length, count: `${this.i + 1} / ${this.ids.length}`, body: b, foot: f, footCls: c, wide: w }), this.keep); this.keep = false; return el; }
 	render() {
 		if (this.i >= this.ids.length) return this.finish();
 		this.step = new PracticeStep(QMAP[this.ids[this.i]], ok => { if (ok) this.ok++; this.i++; this.render(); });
-		this.step.rerender = () => this.step.render((b, f, c) => this.frame(b, f, c));
-		this.step.rerender();
+		this.step.rerender = () => { this.keep = true; this.step.render((b, f, c, w) => this.frame(b, f, c, w)); };
+		this.step.render((b, f, c, w) => this.frame(b, f, c, w));
 	}
 	handle(a) { return this.step ? this.step.handle(a) : false; }
 	finish() {
@@ -399,7 +646,7 @@ class MockPlayer {
 		if (t) { t.lastChild.textContent = `${pad2(Math.floor(r / 60))}:${pad2(r % 60)}`; t.classList.toggle("low", r < 300); }
 		if (r <= 0) { clearInterval(this.timer); this.submit(true); }
 	}
-	render() {
+	render(keep) {
 		const id = this.ids[this.i], q = QMAP[id];
 		const ans = this.ses.answers[id] = this.ses.answers[id] || { vals: [], self: [] };
 		this.v = new QView(q, ans);
@@ -409,10 +656,12 @@ class MockPlayer {
 		const foot = `<button class="btn ghost" data-prev ${this.i ? "" : "disabled"}>${ic("back", "sm")}이전${glyph("l")}</button>
 			<button class="btn ghost" data-grid>${ic("list", "sm")}문항${glyph("y")}</button><div class="grow"></div>
 			${last ? `<button class="btn primary big" data-submit>제출${glyph("start")}</button>` : `<button class="btn primary big" data-next>다음${glyph("r")}</button>`}`;
-		const el = mountPlayer(this, playerFrame({ label: "실전 모의고사", progress: Object.keys(this.ses.answers).filter(k => new QView(QMAP[k], this.ses.answers[k]).answered()).length / this.ids.length, count: `${this.i + 1} / ${this.ids.length}`, right: `<span class="timer">${ic("clock", "sm")}<span>${pad2(Math.floor(r / 60))}:${pad2(r % 60)}</span></span>`, body, foot }));
-		this.v.wire(el, (what) => { save(); if (what === "sel") { this.render(); const n = $("[data-next]") || $("[data-submit]"); n.focus(); } });
-		const f = $("[data-o]", el) || $("[data-p]", el); if (f) f.focus({ preventScroll: true });
-		const sel = $(".opt.sel", el); if (sel) sel.focus({ preventScroll: true });
+		const el = mountPlayer(this, playerFrame({ label: "실전 모의고사", progress: Object.keys(this.ses.answers).filter(k => new QView(QMAP[k], this.ses.answers[k]).answered()).length / this.ids.length, count: `${this.i + 1} / ${this.ids.length}`, right: `<span class="timer">${ic("clock", "sm")}<span>${pad2(Math.floor(r / 60))}:${pad2(r % 60)}</span></span>`, body, foot, wide: this.v.isWide() }), keep);
+		this.v.wire(el, (what, quiet, n) => { save(); if (what === "sel") { this.render(true); if (q.kind === "mc") { const b = $("[data-next]") || $("[data-submit]"); b.focus(); } else $(`[data-o="${n}"]`).focus({ preventScroll: true }); } });
+		if (!keep) {
+			const f = $(".opt.sel", el) || $("[data-o]", el) || $("[data-p]", el);
+			if (f) f.focus({ preventScroll: true });
+		}
 		$("[data-prev]").onclick = () => this.go(this.i - 1);
 		const nx = $("[data-next]"); if (nx) nx.onclick = () => this.go(this.i + 1);
 		const sb = $("[data-submit]"); if (sb) sb.onclick = () => this.submit();
@@ -452,12 +701,17 @@ class MockPlayer {
 		}
 		clearInterval(this.timer);
 		this.ses.used = Math.min(D.mock.minutes * 60, Math.floor((Date.now() - this.ses.start) / 1000));
+		if (Judge.ready) {
+			toast("채점 중");
+			for (const id of this.ids) if (QMAP[id].judge && this.ses.answers[id]) await judgeParts(QMAP[id], this.ses.answers[id]);
+		}
 		this.ses.submitted = true; save();
 		App.player = new MockMarkPlayer(this.ses);
 		App.player.render();
 	}
 	handle(a) {
-		if (/^num[1-5]$/.test(a) && this.v.q.kind === "mc") { this.ses.answers[this.v.q.id].sel = +a.slice(3); save(); this.render(); return true; }
+		if (/^num[1-5]$/.test(a) && this.v.q.options) { if (this.v.toggleOpt(+a.slice(3))) { save(); this.render(true); } return true; }
+		if (a === "select" && this.v.q.refs) { openRefs(this.v.q); return true; }
 		if (a === "l") { this.go(this.i - 1); return true; }
 		if (a === "r") { this.go(this.i + 1); return true; }
 		if (a === "y") { this.grid(); return true; }
@@ -466,15 +720,21 @@ class MockPlayer {
 		if (a === "a") {
 			const el = document.activeElement;
 			if (el && el.dataset.o) { el.click(); return true; }
-			if (el && el.tagName === "INPUT") { const l = $$("[data-p]", $(".player")), k = l.indexOf(el); if (k < l.length - 1) l[k + 1].focus(); else ($("[data-next]") || $("[data-submit]")).focus(); return true; }
+			if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA")) { const l = $$("[data-p]", $(".player")), k = l.indexOf(el); if (k < l.length - 1) l[k + 1].focus(); else ($("[data-next]") || $("[data-submit]")).focus(); return true; }
 		}
 		return false;
 	}
 	async pause() {
-		const v = await openSheet("일시 정지", [{ label: "계속", value: "go", primary: true }, { label: "문항 목록", value: "grid" }, { label: "제출", value: "sub" }, { label: "나가기", value: "exit" }]);
+		const v = await openSheet("일시 정지", [{ label: "계속", value: "go", primary: true }, { label: "문항 목록", value: "grid" }, { label: "제출", value: "sub" }, { label: "그만두기", value: "exit" }]);
 		if (v === "grid") this.grid(); else if (v === "sub") this.submit(); else if (v === "exit") this.exit();
 	}
-	exit() { clearInterval(this.timer); saveNow(); App.closePlayer(() => App.go("mock")); }
+	// 도중에 나가면 응시를 취소한다. 답안과 시간은 지운다.
+	async exit() {
+		if (!await openSheet("모의고사 그만두기", [{ label: "계속 풀기", value: false, primary: true }, { label: "그만두고 답안 삭제", value: true }])) return;
+		clearInterval(this.timer);
+		S.mockSession = null; saveNow();
+		App.closePlayer(() => App.go("mock"));
+	}
 }
 
 /* 서술형 자가 채점 후 결과 저장 */
@@ -489,11 +749,12 @@ class MockMarkPlayer {
 		const id = this.list[this.k], q = QMAP[id];
 		const ans = this.ses.answers[id] = this.ses.answers[id] || { vals: [], self: [] };
 		this.v = new QView(q, ans); this.v.phase = "mark";
-		const body = this.v.html("mark") + `<div class="explain"><div class="h">${ic("book", "sm")}해설</div><div class="prose">${q.explain}</div></div>`;
-		const el = mountPlayer(this, playerFrame({ label: "서답형 자가 채점", progress: this.k / this.list.length, count: `${this.k + 1} / ${this.list.length}`, body, foot: `<div class="grow verdict">${ic("target")}자가 채점</div>` }));
+		const body = this.v.html("mark");
+		const el = mountPlayer(this, playerFrame({ label: "서답형 자가 채점", progress: this.k / this.list.length, count: `${this.k + 1} / ${this.list.length}`, body, foot: `<div class="grow verdict">${ic("target")}자가 채점</div>`, wide: this.v.isWide() }));
 		this.v.wire(el, what => { if (what === "mark") { save(); if (!this.v.needsMark()) { this.k++; } this.render(); } });
-		const m = $("[data-mark]", el); if (m) { m.focus(); m.scrollIntoView({ block: "center" }); }
+		const m = $("[data-mark]", el); if (m) { m.focus({ preventScroll: true }); m.scrollIntoView({ block: "nearest" }); }
 	}
+	handle(a) { if (a === "y" && this.v.q.refs) { openRefs(this.v.q); return true; } return false; }
 	finalize() {
 		const ses = this.ses, r = mockScore(ses.answers);
 		r.items.forEach(it => recordQ(it.id, it.g.ok));
@@ -516,19 +777,21 @@ class ReviewPlayer {
 		v.g = gradeQ(q, v.ans);
 		const g = v.g;
 		const foot = `<button class="btn ghost" data-prev ${this.k ? "" : "disabled"}>${ic("back", "sm")}이전${glyph("l")}</button><div class="grow verdict" style="justify-content:center">${g.ok ? "정답" : g.frac > 0 ? "부분 정답" : "오답"}</div><button class="btn primary big" data-next data-autofocus ${this.k < this.ids.length - 1 ? "" : "disabled"}>다음${glyph("r")}</button>`;
-		mountPlayer(this, playerFrame({ label: "결과 보기", progress: (this.k + 1) / this.ids.length, count: `${this.k + 1} / ${this.ids.length}`, body: v.html("review"), foot, footCls: g.ok ? "ok" : "bad" }));
+		const el = mountPlayer(this, playerFrame({ label: "결과 보기", progress: (this.k + 1) / this.ids.length, count: `${this.k + 1} / ${this.ids.length}`, body: v.html("review"), foot, footCls: g.ok ? "ok" : "bad", wide: v.isWide() }));
+		v.wire(el, () => this.render());
+		this.q = q;
 		$("[data-prev]").onclick = () => { this.k--; this.render(); };
 		$("[data-next]").onclick = () => { this.k++; this.render(); };
 	}
 	handle(a) {
 		if (a === "l" && this.k > 0) { this.k--; this.render(); return true; }
 		if (a === "r" && this.k < this.ids.length - 1) { this.k++; this.render(); return true; }
+		if (a === "y" && this.q.refs) { openRefs(this.q); return true; }
 		return false;
 	}
 	exit() { App.closePlayer(); }
 }
 
-/* ---------- 버튼 설정 ---------- */
 /* ---------- 버튼 설정 ---------- */
 // 버튼을 차례로 눌러 지정한다. 처음 컨트롤러를 쓸 때 자동으로 열린다.
 function startCalibration(after, auto) {

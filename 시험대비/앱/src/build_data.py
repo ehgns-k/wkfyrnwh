@@ -10,6 +10,68 @@ WEB = APP / "web"
 sys.path.insert(0, str(SRC))
 from mock import MOCK
 from practice import CH, MC, KILLER, PARTS, STEM, BLANK_ALT
+from refs import REFS, REWORD, CTX
+import judge_check
+REPO = ROOT.parent
+
+def c_function(folder, file, name):
+    """수업 예제 파일에서 함수 하나를 바로 위 주석과 함께 꺼낸다."""
+    d = next(REPO.glob(folder + "*"))
+    src = next(d.glob(file + "*.c")).read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+    L = src.split("\n")
+    start = next(i for i, l in enumerate(L) if re.match(r"^[A-Za-z_][\w\s\*]*\b" + name + r"\s*\(", l) and not l.rstrip().endswith(";"))
+    i = start
+    while i > 0 and L[i - 1].strip().startswith("//"): i -= 1
+    depth, j, seen = 0, start, False
+    while True:
+        depth += L[j].count("{") - L[j].count("}")
+        seen = seen or "{" in L[j]
+        if seen and depth == 0: break
+        j += 1
+    body = "\n".join(L[i:j + 1]).replace("\t", "    ")
+    return re.sub(r"\n\s*\n\s*\n", "\n\n", body)
+
+def c_context(folder, file, code, answers=""):
+    """수업 예제 파일의 전역 선언(매크로, 구조체, 전역 변수) 중 code가 쓰는 것만 꺼낸다."""
+    d = next(REPO.glob(folder + "*"))
+    L = next(d.glob(file + "*.c")).read_text(encoding="utf-8-sig").replace("\r\n", "\n").replace("\t", "    ").split("\n")
+    decls, depth, i = [], 0, 0
+    while i < len(L):
+        l, s_ = L[i], L[i].strip()
+        if re.match(r"^[A-Za-z_][\w\s\*]*\b\w+\s*\([^;]*$", l) and not s_.startswith(("typedef", "struct")):
+            d_, seen = 0, False
+            while True:
+                d_ += L[i].count("{") - L[i].count("}"); seen = seen or "{" in L[i]
+                if seen and d_ == 0: break
+                i += 1
+        elif s_.startswith(("typedef struct", "struct")):
+            blk = []
+            while True:
+                blk.append(re.sub(r"\s*//.*", "", L[i]).rstrip())
+                if L[i].strip().startswith("}"): break
+                i += 1
+            name = re.search(r"\}\s*(\w+)?", blk[-1]).group(1) or "struct Node"
+            decls.append((name, "\n".join(x for x in blk if x.strip())))
+        elif s_.startswith("#define") and "_CRT" not in s_:
+            decls.append((s_.split()[1], re.sub(r"\s*//.*", "", s_)))
+        elif s_ and not s_.startswith(("#", "//")) and not re.search(r"\)\s*;$", s_):
+            t = re.sub(r"\s*//.*", "", s_)
+            names = re.findall(r"(\w+)\s*(?:\[[^\]]*\])?\s*(?:=[^,;]*)?[,;]", t)
+            decls.append((names, t))
+        i += 1
+    used = lambda n, txt: bool(re.search(r"(?<![\w>.])" + re.escape(n) + r"\b", txt))
+    def defined(n, txt):  # code 안에서 이미 선언한 것
+        return bool(re.search(r"(?m)(?:typedef struct |struct |^\s*[A-Za-z_][\w\*\s]*[\s\*])" + re.escape(n) + r"\b\s*(?:\[[^\]]*\])?\s*(?:=|;|\{)", txt))
+    keep = [False] * len(decls)
+    changed = True
+    while changed:
+        changed = False
+        ctx = code + "\n" + answers + "\n" + "\n".join(t for k, (_, t) in enumerate(decls) if keep[k])
+        for k, (names, t) in enumerate(decls):
+            ns = names if isinstance(names, list) else [names.split()[-1]]
+            if keep[k] or any(defined(n, code) for n in ns): continue
+            if any(used(n, ctx) for n in ns): keep[k] = True; changed = True
+    return "\n".join(t for k, (_, t) in enumerate(decls) if keep[k])
 
 rd = lambda n: next(DOC.glob(n + "*.md")).read_text(encoding="utf-8")
 
@@ -116,9 +178,46 @@ def split_options(t):
 
 QUESTIONS = []
 def add_q(qid, set_, ch, no, kind, stem, explain, killer, options=None, answer_=None, parts=None):
+    for a, b in REWORD.get(qid, []):
+        hit = a in stem or any(a in p["label"] for p in parts or [])
+        assert hit, (qid, a)
+        stem = stem.replace(a, b)
+        if parts: parts = [dict(p, label=p["label"].replace(a, b)) for p in parts]
+    # ㄱ. ㄴ. 보기를 고르는 문제는 보기를 직접 여러 개 고르는 문제로 바꾼다
+    if kind == "mc" and re.search(r"(?m)^ㄱ\. ", stem):
+        i0 = re.search(r"(?m)^ㄱ\. ", stem).start()
+        block, stem = stem[i0:], stem[:i0].rstrip()
+        bits = re.split(r"(?:^|\s)([ㄱ-ㅎ])\. ", block)
+        items = [(bits[k], bits[k + 1].strip()) for k in range(1, len(bits), 2)]
+        letters = [l for l, _ in items]
+        chosen = re.findall(r"[ㄱ-ㅎ]", options[answer_ - 1])
+        stem = re.sub(r"(\*\*)?모두(\*\*)? 고른 것은\?", r"\1모두\2 고르시오.", stem)
+        num = {l: "①②③④⑤"[k] for k, l in enumerate(letters)}
+        explain = re.sub(r"([ㄱ-ㅎ])(?=\s*[:은는이가,])", lambda m: num.get(m.group(1), m.group(1)), explain)
+        kind, options, answer_ = "ms", [t for _, t in items], sorted(letters.index(c) + 1 for c in chosen)
+    code = None
+    if parts and any(p["type"] == "code" for p in parts):
+        # 코드 빈칸 문항: ⓐ ⓑ 자리에 바로 입력하도록 코드를 문제 본문에서 떼어 낸다
+        m = re.search(r"```c\n(.*?)```\n?", stem, re.S)
+        code = m.group(1).rstrip("\n")
+        stem = (stem[:m.start()] + stem[m.end():]).strip()
+        for k, p in enumerate(parts):
+            if p["type"] != "code": continue
+            mark = p["label"].split()[-1]
+            assert code.count(mark) == 1, (qid, mark)
+            code = code.replace(mark, "⟦%d⟧" % k)
+        code = code.replace("\t", "    ")
+        code = re.sub(r"(?m)(?<=\() +(?=⟦)|(?<=⟧) +(?=[);])|^( *) (?=⟦)", lambda m: m.group(1) or "", code)
+        parts = [dict(p, inline=True) if p["type"] == "code" else p for p in parts]
     q = {"id": qid, "set": set_, "ch": ch, "no": no, "kind": kind, "killer": killer,
          "stem": H(stem), "explain": H(explain)}
-    if kind == "mc":
+    if code is not None:
+        q["code"] = code
+        if qid in CTX: q["ctx"] = c_context(*CTX[qid], code, "\n".join(x for p in parts for x in p["accept"]))
+    if qid in REFS:
+        q["refs"] = [{"name": f[2], "code": c_function(*f)} for f in REFS[qid]]
+    if qid in judge_check.J: q["judge"] = qid
+    if kind in ("mc", "ms"):
         q["options"] = [H(o) for o in options]; q["answer"] = answer_
     else:
         q["parts"] = [dict(p, label=H(p["label"]), model=H(p["model"]) if p.get("model") else None) for p in parts]
@@ -190,7 +289,18 @@ for grp in re.split(r"(?m)^### ", chk)[1:]:
     items = [H(m) for m in re.findall(r"(?m)^- \[ \] (.*)$", body)]
     KILLER_NOTE.append({"title": title.strip(), "items": items})
 
-data = finalize({"killer": KILLER_NOTE, "chapters": CHAPTERS, "questions": QUESTIONS, "cards": CARDS,
+# ---------- 코드 채점 ----------
+for k, sets in BLANKS.items():
+    for b in sets:
+        key = "b%d" % b["items"][0]["n"]
+        if key in judge_check.J: b["judge"] = key
+        if key in CTX: b["ctx"] = c_context(*CTX[key], b["code"], "\n".join(x for i in b["items"] for x in i["accept"]))
+EXPECT = judge_check.main(silent=True, d={"chapters": CHAPTERS, "questions": QUESTIONS})
+JUDGE = {k: {"src": judge_check.HEAD + v["src"], "expect": EXPECT[k],
+             "slots": ["%d" % n for n in v["blanks"]] if "blanks" in v else ["p%d" % n for n in v["parts"]]}
+         for k, v in judge_check.J.items()}
+
+data = finalize({"judge": JUDGE, "killer": KILLER_NOTE, "chapters": CHAPTERS, "questions": QUESTIONS, "cards": CARDS,
                  "mock": {"minutes": 50, "items": [q["id"] for q in QUESTIONS if q["set"] == "mock"]}})
 
 WEB.mkdir(exist_ok=True)

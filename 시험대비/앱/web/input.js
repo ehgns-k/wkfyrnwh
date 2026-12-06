@@ -43,13 +43,21 @@ const Input = {
 	init(handler) {
 		this.handler = handler;
 		window.addEventListener("keydown", e => this.onKey(e), true);
-		window.addEventListener("mousemove", e => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) this.setMode("mouse"); });
+		window.addEventListener("mousemove", e => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) { this.setMode("mouse"); this.wake(); } });
+		window.addEventListener("keydown", () => this.hideCursor(), true);
 		window.addEventListener("mousedown", () => this.setMode("mouse"));
 		window.addEventListener("gamepadconnected", () => { this.connected = true; App.refreshPadStatus && App.refreshPadStatus(); });
 		window.addEventListener("gamepaddisconnected", () => { this.connected = this.pads().length > 0; App.refreshPadStatus && App.refreshPadStatus(); });
 		const loop = () => { try { this.poll(); } catch (e) { console.error(e); } requestAnimationFrame(loop); };
 		requestAnimationFrame(loop);
 	},
+	// 마우스를 2.5초 움직이지 않거나 키, 컨트롤러를 쓰면 커서를 숨긴다
+	wake() {
+		document.body.classList.remove("hide-cursor");
+		clearTimeout(this.curT);
+		this.curT = setTimeout(() => this.hideCursor(), 2500);
+	},
+	hideCursor() { clearTimeout(this.curT); document.body.classList.add("hide-cursor"); },
 	setMode(m) {
 		if (this.mode === m) return;
 		this.mode = m;
@@ -81,9 +89,23 @@ const Input = {
 			const act = Object.keys(cm).find(a => cm[a].raw === "k:" + e.code);
 			if (act) { e.preventDefault(); this.setMode("pad"); this.handler(act, "pad"); return; }
 		}
+		// Alt+←/→: 입력 칸 안에서도 앞뒤 단계로
+		if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); this.setMode("key"); this.handler(e.key === "ArrowLeft" ? "l" : "r", "key"); return; }
+		// 입력 칸에서 Esc: 화면을 닫지 않고 칸에서만 빠져나온다
+		if (typing && e.key === "Escape" && document.querySelector(".player")) {
+			e.preventDefault(); this.setMode("key");
+			const f = document.querySelector(".player .p-foot .btn.primary:not([disabled])") || document.querySelector(".player .p-foot .btn:not([disabled])");
+			t.blur(); if (f) f.focus();
+			return;
+		}
 		if (typing) {
 			if (!["Enter", "Escape", "ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(e.key)) return;
-			if (t.tagName === "TEXTAREA" && e.key === "Enter" && !e.ctrlKey) return;
+			// 서술형 칸: Enter는 다음으로, Shift+Enter는 줄바꿈
+			if (t.tagName === "TEXTAREA" && e.key === "Enter" && e.shiftKey) return;
+			if (t.tagName === "TEXTAREA" && ["ArrowUp", "ArrowDown"].includes(e.key)) {
+				const atTop = t.selectionStart === 0, atEnd = t.selectionEnd === t.value.length;
+				if ((e.key === "ArrowUp" && !atTop) || (e.key === "ArrowDown" && !atEnd)) return;
+			}
 		}
 		if (e.ctrlKey || e.altKey || e.metaKey) return;
 		// 화면별 숫자 키(카드 평가, 보기 선택)
@@ -207,7 +229,7 @@ const Input = {
 	},
 	fire(act) {
 		this.setMode("pad");
-		this.handler(act, "pad");
+		this.hideCursor(); this.handler(act, "pad");
 	},
 	waitRaw(cb) { this.capture = cb; }
 };
