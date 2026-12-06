@@ -39,8 +39,6 @@ const Input = {
 	held: {},
 	prevRaw: new Set(),
 	hatAxes: new Set([9]),
-	axisOk: {},     // 가운데로 돌아온 적이 있는 축만 방향 입력으로 받는다
-	axisSince: {},  // 축이 한쪽으로 기운 시각
 	padId: "",
 	init(handler) {
 		this.handler = handler;
@@ -135,10 +133,6 @@ const Input = {
 		// 눌린 원시 입력: 버튼 번호, 축 방향, 방향 키(hat)
 		// 축은 연결 직후 값을 쉬는 위치로 보고, 그 위치에서 크게 벗어날 때만 입력으로 본다
 		const out = [];
-		const key = gp.index + ":" + gp.id;
-		const ok = this.axisOk[key] = this.axisOk[key] || {};
-		const since = this.axisSince[key] = this.axisSince[key] || {};
-		const now = performance.now();
 		gp.buttons.forEach((b, i) => { if (b.pressed || b.value > 0.6) out.push(`b${i}`); });
 		gp.axes.forEach((v, i) => {
 			if (v > 1.05) this.hatAxes.add(i);          // 쉬는 위치가 1보다 큰 축은 hat
@@ -148,13 +142,8 @@ const Input = {
 				if (Math.abs(near[0] - v) < 0.1) near[1].forEach(d => out.push(`h${i}${d}`));
 				return;
 			}
-			if (Math.abs(v) < 0.25) { ok[i] = true; since[i] = 0; return; }
-			if (!ok[i]) return;
-			if (Math.abs(v) < 0.6) return;
-			if (!since[i]) since[i] = now;
-			// 8초 넘게 한쪽으로 고정된 축은 고장 난 입력으로 보고 다시 가운데로 올 때까지 무시한다
-			if (now - since[i] > 8000) { ok[i] = false; since[i] = 0; return; }
-			out.push(v < 0 ? `a${i}-` : `a${i}+`);
+			if (v < -0.5) out.push(`a${i}-`);
+			if (v > 0.5) out.push(`a${i}+`);
 		});
 		return out;
 	},
@@ -211,7 +200,7 @@ const Input = {
 			if (!h) { next[act] = { t: now, rep: now + 380 }; this.fire(act); }
 			else {
 				next[act] = h;
-				if (["up", "down", "left", "right", "l2", "r2"].includes(act) && now >= h.rep && now - h.t < 4000) { h.rep = now + 110; this.fire(act); }
+				if (["up", "down", "left", "right", "l2", "r2"].includes(act) && now >= h.rep) { h.rep = now + 110; this.fire(act); }
 			}
 		}
 		this.held = next;
