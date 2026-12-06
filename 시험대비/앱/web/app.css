@@ -78,11 +78,12 @@ body {
 button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus { outline: none; }
-.using-pad :focus-visible, .using-pad .focus, :focus-visible {
+.using-pad :focus, .using-pad .focus, :focus-visible {
 	outline: 3px solid var(--primary);
 	outline-offset: 2px;
 }
-input:focus-visible, textarea:focus-visible { outline-offset: 0; }
+input:focus-visible, textarea:focus-visible, .using-pad input:focus, .using-pad textarea:focus { outline-offset: 0; }
+.using-pad .main:focus, .using-pad .p-body:focus, .using-pad .player:focus { outline: none; }
 
 /* ---------- 앱 틀 ---------- */
 #app { display: flex; height: 100vh; }
@@ -470,3 +471,24 @@ body:not(.show-glyphs) .glyph { display: none; }
 .task-ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--primary-weak); color: var(--primary); flex: none; }
 
 input, textarea, button, code, pre { font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
+
+/* 좌우로 값을 바꾸는 컨트롤 */
+.dstep { display: inline-flex; align-items: center; gap: 6px; padding: 4px; border: 2px solid var(--line-2); border-radius: 14px; background: var(--surface); min-width: 260px; }
+.dstep button { width: 40px; height: 40px; border: 0; border-radius: 10px; background: var(--surface-2); color: var(--sub); display: grid; place-items: center; flex: none; }
+.dstep button:hover { color: var(--text); }
+.dstep button.prev svg { transform: scaleX(-1); }
+.dstep .dv { flex: 1; text-align: center; line-height: 1.25; }
+.dstep .dv b { display: block; font-size: 17px; font-weight: 750; }
+.dstep .dv small { color: var(--primary); font-weight: 700; font-size: 12.5px; }
+.dstep:focus { border-color: var(--primary); }
+.onb .dstep { width: 100%; }
+.seg:focus { border-color: var(--primary); }
+.seg:focus button.on { background: var(--primary); color: var(--on-primary, #fff); box-shadow: none; }
+.choice { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; border-radius: 16px; padding: 3px; }
+.choice > div { border: 2px solid var(--line-2); border-radius: 14px; padding: 16px 18px; cursor: pointer; background: var(--surface); }
+.choice > div.on { border-color: var(--primary); background: var(--primary-weak); }
+.choice > div b { display: block; font-weight: 750; }
+.choice > div span { color: var(--muted); font-size: 13.5px; }
+.choice:focus > div.on { box-shadow: 0 0 0 2px var(--primary); }
+.calib-key { font-size: 72px; font-weight: 840; line-height: 1; color: var(--primary); }
+.calib-dup { color: var(--bad); font-weight: 700; min-height: 24px; }

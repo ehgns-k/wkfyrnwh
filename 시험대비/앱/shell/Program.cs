@@ -24,6 +24,8 @@ namespace DsStudy
 		readonly WebView2 web = new WebView2();
 		readonly string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DsStudy");
 		string BoundsFile => Path.Combine(dataDir, "window.txt");
+		string BackupDir => Path.Combine(dataDir, "backup");
+		string BackupFile => Path.Combine(BackupDir, "state.json");
 		FormWindowState lastState = FormWindowState.Normal;
 		bool fullscreen;
 
@@ -94,14 +96,50 @@ namespace DsStudy
 			cw.Settings.AreBrowserAcceleratorKeysEnabled = false;
 			cw.Settings.IsPasswordAutosaveEnabled = false;
 			cw.Settings.IsGeneralAutofillEnabled = false;
+			// git pull로 바뀐 화면 파일을 바로 읽도록 디스크 캐시만 비운다. 학습 기록(localStorage)은 그대로 둔다
+			try { await cw.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache); } catch { }
+			// 백업 파일의 학습 기록을 화면 스크립트보다 먼저 넣어 둔다
+			try
+			{
+				if (File.Exists(BackupFile))
+				{
+					string b64 = Convert.ToBase64String(File.ReadAllBytes(BackupFile));
+					await cw.AddScriptToExecuteOnDocumentCreatedAsync(
+						"window.__BACKUP = new TextDecoder().decode(Uint8Array.from(atob('" + b64 + "'), c => c.charCodeAt(0)));");
+				}
+			}
+			catch { }
 			cw.SetVirtualHostNameToFolderMapping("app.local", webDir, CoreWebView2HostResourceAccessKind.Allow);
 			cw.NewWindowRequested += (s, e) => e.Handled = true;
 			cw.WebMessageReceived += (s, e) =>
 			{
 				string m = e.TryGetWebMessageAsString();
+				if (m == null) return;
 				if (m == "fullscreen") ToggleFullscreen();
+				else if (m == "openBackup") { Directory.CreateDirectory(BackupDir); System.Diagnostics.Process.Start("explorer.exe", "\"" + BackupDir + "\""); }
+				else if (m.StartsWith("save:")) WriteBackup(m.Substring(5));
 			};
 			cw.Navigate("https://app.local/index.html");
+		}
+
+		// 임시 파일에 쓴 뒤 바꿔 넣어서, 쓰는 도중 꺼져도 이전 백업이 남는다. 날짜별 사본은 14개까지 둔다
+		void WriteBackup(string json)
+		{
+			try
+			{
+				if (string.IsNullOrEmpty(json) || json[0] != '{') return;
+				Directory.CreateDirectory(BackupDir);
+				string tmp = BackupFile + ".tmp";
+				File.WriteAllText(tmp, json, new System.Text.UTF8Encoding(false));
+				if (File.Exists(BackupFile)) File.Replace(tmp, BackupFile, null);
+				else File.Move(tmp, BackupFile);
+				string daily = Path.Combine(BackupDir, "state-" + DateTime.Now.ToString("yyyy-MM-dd") + ".json");
+				File.Copy(BackupFile, daily, true);
+				var old = new DirectoryInfo(BackupDir).GetFiles("state-*.json");
+				Array.Sort(old, (a, b) => string.CompareOrdinal(b.Name, a.Name));
+				for (int i = 14; i < old.Length; i++) old[i].Delete();
+			}
+			catch { }
 		}
 
 		void ToggleFullscreen()

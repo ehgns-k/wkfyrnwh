@@ -91,7 +91,7 @@ const App = {
 		else this.focusFirst($(".nav"));
 	},
 	focusables(root) {
-		return $$('button:not([disabled]), input:not([disabled]), textarea, select, [data-f]', root)
+		return $$('button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), textarea, select, [data-f], [data-adjust]', root)
 			.filter(el => el.offsetParent !== null && !el.closest("[hidden]"));
 	},
 	focusFirst(root) {
@@ -117,6 +117,12 @@ const App = {
 			return this.playerDefault(a);
 		}
 		if (Onboarding.active) return Onboarding.handle(a);
+		const adj = document.activeElement && document.activeElement._adjust ? document.activeElement : null;
+		if (adj && this.zone === "main") {
+			if (a === "left" || a === "right") { adj._adjust(a === "left" ? -1 : 1, false); return true; }
+			if (a === "l" || a === "r") { adj._adjust(a === "l" ? -1 : 1, true); return true; }
+			if (a === "a") { adj._adjust(1, false, true); return true; }
+		}
 		const zoneRoot = this.zone === "nav" ? $(".nav") : $(".main");
 		switch (a) {
 			case "up": this.move(zoneRoot, -1); return true;
@@ -248,6 +254,37 @@ function runTask(t) {
 function continueToday() { runTask(plan()[0]); }
 
 /* ---------- 화면 ---------- */
+/* ---------- 좌우로 값을 바꾸는 컨트롤 ---------- */
+const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
+function dateStepHtml(key, val) {
+	const d = new Date(dayStart(val));
+	return `<div class="dstep" tabindex="0" data-adjust="date" data-key="${key}" data-val="${val}">
+		<button class="prev" tabindex="-1" data-dd="-1">${ic("chev")}</button>
+		<div class="dv"><b>${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEK[d.getDay()]})</b><small>${ddayText(daysBetween(dayKey(), val))}</small></div>
+		<button tabindex="-1" data-dd="1">${ic("chev")}</button></div>`;
+}
+// 날짜는 ←→ 하루, L·R 일주일 단위로 바뀐다
+function wireDateStep(el, set) {
+	const min = addDays(dayKey(), 1), max = addDays(dayKey(), 180);
+	el._adjust = (d, big, confirm) => {
+		if (confirm) { if (el._confirm) el._confirm(); return; }
+		let v = addDays(el.dataset.val, d * (big ? 7 : 1));
+		if (v < min) v = min;
+		if (v > max) v = max;
+		if (v !== el.dataset.val) set(v);
+	};
+	$$("[data-dd]", el).forEach(b => b.onclick = e => { e.stopPropagation(); el._adjust(+b.dataset.dd, false); });
+}
+// 선택지 묶음: ←→로 바꾸고 A는 다음 값으로 넘긴다
+function wireChoice(el, values, cur, set) {
+	const i = Math.max(0, values.findIndex(v => String(v) === String(cur)));
+	el._adjust = (d, big, confirm) => {
+		if (confirm) { if (el._confirm) return el._confirm(); set(values[(i + 1) % values.length]); return; }
+		const j = Math.min(values.length - 1, Math.max(0, i + d));
+		if (j !== i) set(values[j]);
+	};
+}
+
 const TASK_ICON = { review: "cards", mistakes: "note", chapter: "book", killer: "bolt", mock: "exam", checklist: "target" };
 const PAGES = {}, PAGE_WIRE = {}, PAGE_KEYS = {};
 
@@ -483,12 +520,12 @@ PAGES.stats = () => {
 };
 
 PAGES.settings = () => {
-	const seg = (name, cur, opts) => `<div class="seg" data-seg-name="${name}">${opts.map(([v, l]) => `<button class="${String(cur) === String(v) ? "on" : ""}" data-v="${v}" data-key="${name}${v}">${l}</button>`).join("")}</div>`;
+	const seg = (name, cur, opts) => `<div class="seg" tabindex="0" data-adjust="seg" data-seg-name="${name}" data-key="seg-${name}">${opts.map(([v, l]) => `<button tabindex="-1" class="${String(cur) === String(v) ? "on" : ""}" data-v="${v}">${l}</button>`).join("")}</div>`;
 	const pads = Input.pads();
 	return `
 	<div class="page-head"><h1>설정</h1></div>
 	<div class="card">
-		<div class="field"><div><div class="fl">시험 날짜</div><div class="fs">${ddayText(daysLeft())}</div></div><input type="date" class="date-input" value="${S.settings.examDate}" data-key="exam"></div>
+		<div class="field"><div><div class="fl">시험 날짜</div></div>${dateStepHtml("exam", S.settings.examDate)}</div>
 		<div class="field"><div class="fl">하루 목표</div>${seg("goal", S.settings.goal, [[100, "100 XP"], [150, "150 XP"], [250, "250 XP"]])}</div>
 		<div class="field"><div class="fl">화면</div>${seg("theme", S.settings.theme, [["auto", "자동"], ["light", "밝게"], ["dark", "어둡게"]])}</div>
 		<div class="field"><div class="fl">카드 기억률 목표</div>${seg("retention", S.settings.retention, [[0.85, "85%"], [0.9, "90%"], [0.95, "95%"]])}</div>
@@ -504,17 +541,18 @@ PAGES.settings = () => {
 		<div class="map-row"><span>카드 평가</span><span><span class="glyph" style="display:inline-grid">B Y A X</span></span><span><span class="glyph key" style="display:inline-grid">1 2 3 4</span></span></div>
 	</div>
 	<h2>데이터</h2>
-	<div class="card"><div class="field"><div class="fl">학습 기록 초기화</div><button class="btn bad" data-reset data-key="reset">초기화</button></div></div>`;
+	<div class="card">${window.chrome && chrome.webview ? `<div class="field"><div><div class="fl">자동 백업</div><div class="fs">${S.savedAt ? fmtDate(dayKey(S.savedAt)) + " " + pad2(new Date(S.savedAt).getHours()) + ":" + pad2(new Date(S.savedAt).getMinutes()) : "-"}</div></div><button class="btn" data-backup data-key="backup">백업 폴더</button></div>` : ""}<div class="field"><div class="fl">학습 기록 초기화</div><button class="btn bad" data-reset data-key="reset">초기화</button></div></div>`;
 };
 PAGE_WIRE.settings = main => {
-	const ex = $(".date-input", main);
-	ex.onchange = () => { if (ex.value) { S.settings.examDate = ex.value; save(); App.renderPage(true); } };
-	$$("[data-seg-name]", main).forEach(sg => $$("button", sg).forEach(b => b.onclick = () => {
-		const n = sg.dataset.segName; let v = b.dataset.v;
-		if (n !== "theme") v = Number(v);
-		S.settings[n] = v; save(); applyTheme(); App.renderPage(true);
-	}));
+	wireDateStep($(".dstep", main), v => { S.settings.examDate = v; save(); App.renderPage(true); });
+	$$("[data-seg-name]", main).forEach(sg => {
+		const n = sg.dataset.segName;
+		const set = v => { S.settings[n] = n === "theme" ? v : Number(v); save(); applyTheme(); App.renderPage(true); };
+		wireChoice(sg, $$("button", sg).map(b => b.dataset.v), String(S.settings[n]), set);
+		$$("button", sg).forEach(b => b.onclick = () => set(b.dataset.v));
+	});
 	$("[data-calib]", main).onclick = () => startCalibration();
+	const bk = $("[data-backup]", main); if (bk) bk.onclick = () => { saveNow(); chrome.webview.postMessage("openBackup"); };
 	const pr = $("[data-padreset]", main); if (pr) pr.onclick = () => { S.pad = null; save(); App.renderPage(true); };
 	$("[data-reset]", main).onclick = async () => {
 		if (!await confirmSheet("모든 학습 기록 삭제", "삭제")) return;
@@ -530,34 +568,46 @@ const Onboarding = {
 	render() {
 		let el = $(".center-screen");
 		if (!el) { el = document.createElement("div"); el.className = "center-screen"; document.body.appendChild(el); }
+		const goals = [[100, "가볍게", "30분"], [150, "보통", "45분"], [250, "집중", "75분"]];
+		const pads = Input.pads();
 		const steps = [
-			() => `<div class="brand-mark" style="width:56px;height:56px;border-radius:16px">${ic("book")}</div><h1>자료구조 2회고사</h1>
-				<div class="field" style="padding:0;border:0"><div class="fl">시험 날짜</div><input type="date" class="date-input" value="${S.settings.examDate}" id="onb-date"></div>
-				<button class="btn primary big" data-next data-autofocus>다음${glyph("a")}</button>`,
-			() => `<h1>하루 목표</h1><div class="grid g3">${[[100, "가볍게", "30분"], [150, "보통", "45분"], [250, "집중", "75분"]].map(([v, t, m]) => `<button class="card pad ${S.settings.goal === v ? "on" : ""}" data-goal="${v}" style="text-align:left;border-width:2px;${S.settings.goal === v ? "border-color:var(--primary)" : ""}"><div style="font-weight:750">${t}</div><div class="muted">${v} XP · ${m}</div></button>`).join("")}</div>
+			() => `<div class="brand-mark" style="width:56px;height:56px;border-radius:16px">${ic("book")}</div><h1>시험 날짜</h1>
+				${dateStepHtml("onb-date", S.settings.examDate)}
 				<button class="btn primary big" data-next>다음${glyph("a")}</button>`,
-			() => `<h1>컨트롤러</h1><div class="row"><span class="pad-dot ${Input.pads().length ? "on" : ""}"></span><span class="sub">${Input.pads().length ? "연결됨" : "8BitDo Micro · D 모드"}</span></div>
-				<div class="row"><button class="btn primary big" data-calib>버튼 설정</button><button class="btn big" data-finish data-autofocus>시작하기${glyph("a")}</button></div>`
+			() => `<h1>하루 목표</h1><div class="choice" tabindex="0" data-adjust="goal">${goals.map(([v, t, m]) => `<div class="${S.settings.goal === v ? "on" : ""}" data-goal="${v}"><b>${t}</b><span>${v} XP · ${m}</span></div>`).join("")}</div>
+				<button class="btn primary big" data-next>다음${glyph("a")}</button>`,
+			() => `<h1>컨트롤러</h1><div class="row"><span class="pad-dot ${pads.length ? "on" : ""}"></span><span class="sub">${pads.length ? (S.pad && S.pad.v === 2 ? "설정됨" : "연결됨") : "8BitDo Micro · D 모드"}</span></div>
+				<div class="row"><button class="btn big" data-calib>버튼 설정</button><button class="btn primary big" data-finish>시작하기${glyph("a")}</button></div>`
 		];
 		el.innerHTML = `<div class="card onb pop">${steps[this.step]()}</div>`;
-		const n = $("[data-next]", el);
-		if (n) n.onclick = () => {
-			const d = $("#onb-date", el); if (d && d.value) S.settings.examDate = d.value;
-			this.step++; save(); this.render();
-		};
-		$$("[data-goal]", el).forEach(b => b.onclick = () => { S.settings.goal = +b.dataset.goal; save(); this.render(); $("[data-next]").focus(); });
+		const next = () => { this.step++; save(); this.render(); };
+		const n = $("[data-next]", el); if (n) n.onclick = next;
+		const ds = $(".dstep", el);
+		if (ds) { wireDateStep(ds, v => { S.settings.examDate = v; save(); this.render(); }); ds._confirm = next; }
+		const ch = $(".choice", el);
+		if (ch) {
+			const set = v => { S.settings.goal = +v; save(); this.render(); };
+			wireChoice(ch, goals.map(g => g[0]), S.settings.goal, set);
+			ch._confirm = next;
+			$$("[data-goal]", el).forEach(b => b.onclick = () => set(b.dataset.goal));
+		}
 		const c = $("[data-calib]", el); if (c) c.onclick = () => startCalibration(() => this.render());
 		const f = $("[data-finish]", el); if (f) f.onclick = () => this.finish();
 		Input.paintGlyphs(el);
-		App.focusFirst(el);
+		(ds || ch || f).focus({ preventScroll: true });
 	},
-	finish() { this.active = false; S.onboarded = true; saveNow(); $(".center-screen").remove(); App.go("home"); },
+	finish() { this.active = false; S.onboarded = true; saveNow(); const c = $(".center-screen"); if (c) c.parentNode.removeChild(c); App.go("home"); },
 	handle(a) {
-		const el = $(".center-screen");
-		if (a === "up" || a === "left") App.move(el, -1);
+		const el = $(".center-screen"), cur = document.activeElement;
+		const adj = cur && cur._adjust ? cur : null;
+		if (adj && (a === "left" || a === "right")) adj._adjust(a === "left" ? -1 : 1, false);
+		else if (adj && (a === "l" || a === "r")) adj._adjust(a === "l" ? -1 : 1, true);
+		else if (adj && a === "a") adj._adjust(1, false, true);
+		else if (a === "up" || a === "left") App.move(el, -1);
 		else if (a === "down" || a === "right") App.move(el, 1);
-		else if (a === "a") { const f = document.activeElement; if (f && f !== document.body) f.click(); }
+		else if (a === "a") { if (cur && cur !== document.body) cur.click(); }
 		else if (a === "b" && this.step > 0) { this.step--; this.render(); }
 		return true;
 	}
 };
+

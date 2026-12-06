@@ -12,11 +12,24 @@ const KEYMAP = {
 	Enter: "a", " ": "a", Escape: "b", Backspace: "b", x: "x", X: "x", y: "y", Y: "y",
 	"[": "l", "]": "r", PageUp: "l2", PageDown: "r2", m: "start", M: "start", h: "select", H: "select"
 };
-// 닌텐도 배치(A 오른쪽, B 아래) 기준 표준 매핑
+// 표준 매핑(브라우저가 인식한 패드): 닌텐도 배치(A 오른쪽, B 아래)
 const DEFAULT_PAD = {
 	a: { b: 1 }, b: { b: 0 }, x: { b: 3 }, y: { b: 2 }, l: { b: 4 }, r: { b: 5 }, l2: { b: 6 }, r2: { b: 7 },
 	select: { b: 8 }, start: { b: 9 }, up: { b: 12 }, down: { b: 13 }, left: { b: 14 }, right: { b: 15 }
 };
+// 8BitDo Micro(D 모드): 방향 키는 축 0, 1로 들어온다
+const MICRO_PAD = {
+	a: { b: 0 }, b: { b: 1 }, x: { b: 3 }, y: { b: 4 }, l: { b: 6 }, r: { b: 7 }, l2: { b: 8 }, r2: { b: 9 },
+	select: { b: 10 }, start: { b: 11 }
+};
+// 그 밖의 비표준 매핑(DirectInput)
+const DINPUT_PAD = {
+	a: { b: 0 }, b: { b: 1 }, x: { b: 3 }, y: { b: 4 }, l: { b: 6 }, r: { b: 7 }, l2: { b: 8 }, r2: { b: 9 },
+	select: { b: 10 }, start: { b: 11 }
+};
+const CALIB_ORDER = ["a", "b", "up", "down", "left", "right", "l", "r", "x", "y", "start", "select", "l2", "r2"];
+const HAT = [[-1, ["up"]], [-0.714, ["up", "right"]], [-0.428, ["right"]], [-0.143, ["down", "right"]],
+	[0.143, ["down"]], [0.428, ["down", "left"]], [0.714, ["left"]], [1, ["up", "left"]]];
 
 const Input = {
 	mode: "mouse",
@@ -24,14 +37,18 @@ const Input = {
 	capture: null,
 	connected: false,
 	held: {},
+	prevRaw: new Set(),
+	hatAxes: new Set([9]),
+	rest: {},
+	padId: "",
 	init(handler) {
 		this.handler = handler;
 		window.addEventListener("keydown", e => this.onKey(e), true);
-		window.addEventListener("mousemove", () => this.setMode("mouse"));
+		window.addEventListener("mousemove", e => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) this.setMode("mouse"); });
 		window.addEventListener("mousedown", () => this.setMode("mouse"));
 		window.addEventListener("gamepadconnected", () => { this.connected = true; App.refreshPadStatus && App.refreshPadStatus(); });
 		window.addEventListener("gamepaddisconnected", () => { this.connected = this.pads().length > 0; App.refreshPadStatus && App.refreshPadStatus(); });
-		const loop = () => { this.poll(); requestAnimationFrame(loop); };
+		const loop = () => { try { this.poll(); } catch (e) { console.error(e); } requestAnimationFrame(loop); };
 		requestAnimationFrame(loop);
 	},
 	setMode(m) {
@@ -48,8 +65,23 @@ const Input = {
 			g.classList.toggle("key", this.mode === "key");
 		});
 	},
+	custom() { return S.pad && S.pad.v === 2 && S.pad.map ? S.pad.map : null; },
 	onKey(e) {
+		// 버튼 설정 중: K 모드(키보드 입력) 버튼도 그대로 기록한다
+		if (this.capture) {
+			if (["Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
+			e.preventDefault(); e.stopPropagation();
+			if (e.repeat) return;
+			const cb = this.capture; this.capture = null; cb("k:" + e.code);
+			return;
+		}
 		const t = e.target, typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA");
+		// K 모드에서 버튼 설정으로 지정한 키
+		const cm = this.custom();
+		if (cm && !typing) {
+			const act = Object.keys(cm).find(a => cm[a].raw === "k:" + e.code);
+			if (act) { e.preventDefault(); this.setMode("pad"); this.handler(act, "pad"); return; }
+		}
 		if (typing) {
 			if (!["Enter", "Escape", "ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(e.key)) return;
 			if (t.tagName === "TEXTAREA" && e.key === "Enter" && !e.ctrlKey) return;
@@ -67,37 +99,71 @@ const Input = {
 		this.setMode("key");
 		this.handler(act, "key");
 	},
-	pads() { return Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean); },
-	map() { return (S.pad && S.pad.map) || DEFAULT_PAD; },
+	pads() { return Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(p => p && p.connected !== false); },
+	vp(gp) { const v = /Vendor: (\w{4})/i.exec(gp.id), p = /Product: (\w{4})/i.exec(gp.id); return v && p ? (v[1] + p[1]).toLowerCase() : gp.id; },
+	pick(pads) {
+		// 같은 장치가 표준/비표준 두 개로 잡히면 비표준 쪽을 쓴다
+		const list = pads.filter(p => !(p.mapping === "standard" && pads.some(q => q !== p && q.mapping !== "standard" && this.vp(q) === this.vp(p))));
+		return list.find(p => p.buttons.some(b => b.pressed)) || list[0];
+	},
+	isMicro(gp) { return /2dc8.?9020|micro/i.test(gp.id) || this.vp(gp) === "2dc89020"; },
+	base(gp) {
+		if (!gp || gp.mapping === "standard") return DEFAULT_PAD;
+		return this.isMicro(gp) ? MICRO_PAD : DINPUT_PAD;
+	},
+	map(gp) {
+		// 버튼 설정에서 건너뛴 동작은 기본 배치를 쓰되, 이미 다른 동작에 쓴 버튼은 빼고 쓴다
+		const c = this.custom(), b = this.base(gp);
+		if (!c) return b;
+		const used = new Set(Object.values(c).map(m => m.raw));
+		const out = {};
+		for (const a of ACTIONS) {
+			if (c[a]) out[a] = c[a];
+			else if (b[a] && !used.has(`b${b[a].b}`)) out[a] = b[a];
+		}
+		return out;
+	},
 	raw(gp) {
-		// 눌린 원시 입력: 버튼 번호와 축 방향
+		// 눌린 원시 입력: 버튼 번호, 축 방향, 방향 키(hat)
+		// 축은 연결 직후 값을 쉬는 위치로 보고, 그 위치에서 크게 벗어날 때만 입력으로 본다
 		const out = [];
+		const key = gp.index + ":" + gp.id;
+		if (!this.rest[key]) this.rest[key] = gp.axes.map(v => (Math.abs(v) < 0.2 ? 0 : v));
+		const rest = this.rest[key];
 		gp.buttons.forEach((b, i) => { if (b.pressed || b.value > 0.6) out.push(`b${i}`); });
 		gp.axes.forEach((v, i) => {
-			if (i === 9) {
-				// D 입력 방식의 방향 키(hat)
-				const hat = [[-1, "up"], [-0.714, "up"], [-0.428, "right"], [-0.143, "down"], [0.143, "down"], [0.428, "down"], [0.714, "left"], [1, "up"]];
-				if (v <= 1.01) {
-					const near = hat.reduce((a, h) => Math.abs(h[0] - v) < Math.abs(a[0] - v) ? h : a);
-					if (Math.abs(near[0] - v) < 0.1) out.push(`h${near[1]}`);
-				}
+			if (v > 1.05) this.hatAxes.add(i);          // 쉬는 위치가 1보다 큰 축은 hat
+			if (this.hatAxes.has(i)) {
+				if (v > 1.05) return;
+				const near = HAT.reduce((a, h) => Math.abs(h[0] - v) < Math.abs(a[0] - v) ? h : a);
+				if (Math.abs(near[0] - v) < 0.1) near[1].forEach(d => out.push(`h${i}${d}`));
 				return;
 			}
-			if (v < -0.6) out.push(`a${i}-`);
-			if (v > 0.6) out.push(`a${i}+`);
+			const d = v - (rest[i] || 0);
+			if (d < -0.6) out.push(`a${i}-`);
+			if (d > 0.6) out.push(`a${i}+`);
 		});
 		return out;
 	},
 	active(gp) {
-		const raw = new Set(this.raw(gp)), m = this.map(), on = new Set();
+		const raw = new Set(this.raw(gp)), m = this.map(gp), on = new Set();
 		for (const act of ACTIONS) {
 			const k = m[act];
 			if (k && (("b" in k && raw.has(`b${k.b}`)) || (k.raw && raw.has(k.raw)))) on.add(act);
 		}
-		// 방향은 스틱, 축, hat도 함께 받는다
-		const dir = { up: ["a1-", "hup"], down: ["a1+", "hdown"], left: ["a0-", "hleft"], right: ["a0+", "hright"] };
-		const custom = S.pad && S.pad.map;
-		for (const d in dir) if (!custom || !custom[d] || !custom[d].raw || custom[d].raw.startsWith("b")) dir[d].forEach(r => raw.has(r) && on.add(d));
+		// 방향은 따로 지정하지 않았으면 스틱, 축, hat도 함께 받는다
+		const cm = this.custom();
+		for (const r of raw) {
+			let d = null;
+			const h = /^h\d+(up|down|left|right)$/.exec(r);
+			if (h) d = h[1];
+			else if (r === "a1-") d = "up"; else if (r === "a1+") d = "down";
+			else if (r === "a0-") d = "left"; else if (r === "a0+") d = "right";
+			if (d && !(cm && cm[d])) on.add(d);
+			// 표준 패드의 오른쪽 스틱 위아래는 스크롤
+			if (gp.mapping === "standard" && r === "a3-" && !(cm && cm.l2)) on.add("l2");
+			if (gp.mapping === "standard" && r === "a3+" && !(cm && cm.r2)) on.add("r2");
+		}
 		return { on, raw };
 	},
 	poll() {
@@ -105,12 +171,22 @@ const Input = {
 		if (!pads.length) return;
 		if (!this.connected) { this.connected = true; App.refreshPadStatus && App.refreshPadStatus(); }
 		const now = performance.now();
-		const { on, raw } = this.active(pads[0]);
+		const gp = this.pick(pads);
+		if (!gp) return;
+		if (gp.id !== this.padId) { this.padId = gp.id; this.prevRaw = new Set(this.raw(gp)); this.held = {}; return; }
+		const { on, raw } = this.active(gp);
+		const fresh = [...raw].filter(r => !this.prevRaw.has(r));
+		this.prevRaw = raw;
 		if (this.capture) {
-			const fresh = [...raw].filter(r => !this.held["raw:" + r]);
 			this.held = {};
-			raw.forEach(r => this.held["raw:" + r] = 1);
-			if (fresh.length) { const cb = this.capture; this.capture = null; cb(fresh[0]); }
+			if (fresh.length) { this.setMode("pad"); const cb = this.capture; this.capture = null; cb(fresh[0]); }
+			return;
+		}
+		// 처음 쓰는 컨트롤러면 버튼 설정부터 한다
+		if (fresh.length && !this.custom() && !(S.pad && S.pad.asked) && gp.mapping !== "standard" && !this.isMicro(gp) && typeof startCalibration === "function" && !(App.player && App.player.calib)) {
+			S.pad = { asked: true }; save();
+			this.setMode("pad");
+			startCalibration(null, true);
 			return;
 		}
 		const next = {};
@@ -122,23 +198,20 @@ const Input = {
 				if (["up", "down", "left", "right", "l2", "r2"].includes(act) && now >= h.rep) { h.rep = now + 110; this.fire(act); }
 			}
 		}
-		raw.forEach(r => next["raw:" + r] = 1);
 		this.held = next;
 	},
 	fire(act) {
 		this.setMode("pad");
-		if (act === "a") {
-			const el = document.activeElement;
-			if (el && el.tagName === "INPUT" && el.type !== "checkbox") { this.handler("a", "pad"); return; }
-		}
 		this.handler(act, "pad");
 	},
-	waitRaw(cb) { this.held = {}; this.capture = cb; }
+	waitRaw(cb) { this.capture = cb; }
 };
 
 function glyph(act) { return `<span class="glyph" data-act="${act}"></span>`; }
 
 // 창 전체 화면 전환(앱 실행 파일 안에서만)
 window.addEventListener("keydown", e => {
-	if (e.key === "F11" && window.chrome && chrome.webview) { e.preventDefault(); chrome.webview.postMessage("fullscreen"); }
+	const t = e.target, typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA");
+	const isF = e.code === "KeyF" && !typing && !e.ctrlKey && !e.altKey && !e.metaKey && !Input.capture;
+	if ((e.key === "F11" || isF) && window.chrome && chrome.webview) { e.preventDefault(); e.stopImmediatePropagation(); chrome.webview.postMessage("fullscreen"); }
 }, true);

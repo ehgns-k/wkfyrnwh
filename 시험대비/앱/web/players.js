@@ -529,29 +529,50 @@ class ReviewPlayer {
 }
 
 /* ---------- 버튼 설정 ---------- */
-function startCalibration(after) {
-	const order = ["a", "b", "x", "y", "l", "r", "l2", "r2", "start", "select", "up", "down", "left", "right"];
+/* ---------- 버튼 설정 ---------- */
+// 버튼을 차례로 눌러 지정한다. 처음 컨트롤러를 쓸 때 자동으로 열린다.
+function startCalibration(after, auto) {
+	const order = CALIB_ORDER;
 	const map = {};
-	let k = 0;
+	let k = 0, dup = false;
 	const wasOnb = Onboarding.active;
 	Onboarding.active = false;
+	const back = () => {
+		Input.capture = null;
+		App.closePlayer(() => {
+			if (wasOnb) { Onboarding.active = true; Onboarding.render(); after && after(); }
+			else if (auto) App.go(App.page || "home", App.params);
+			else App.go("settings");
+		});
+	};
 	const p = {
+		calib: true,
 		render() {
 			if (k >= order.length) {
-				S.pad = { map }; save();
-				Input.capture = null;
-				App.closePlayer(() => { if (wasOnb) { Onboarding.active = true; after && after(); } else App.go("settings"); });
+				S.pad = { v: 2, asked: true, map }; saveNow();
+				toast("버튼 설정 완료");
+				back();
 				return;
 			}
 			const a = order[k];
-			const body = `<div class="done-screen" style="padding-top:60px"><div class="kicker">버튼 설정 ${k + 1} / ${order.length}</div>
-				<div style="font-size:72px;font-weight:840;line-height:1;color:var(--primary)">${PAD_LABEL[a]}</div><div class="sub" style="font-size:18px;font-weight:650">${ACTION_NAME[a]}</div></div>`;
-			mountPlayer(p, playerFrame({ label: "컨트롤러", progress: k / order.length, body, foot: `<div class="grow"></div><button class="btn" data-skipbtn>건너뛰기</button>` }));
-			$("[data-skipbtn]").onclick = () => { k++; p.render(); };
-			Input.waitRaw(raw => { map[a] = { raw }; k++; p.render(); });
+			const body = `<div class="done-screen" style="padding-top:48px"><div class="kicker">버튼 설정 ${k + 1} / ${order.length}</div>
+				<div class="calib-key">${PAD_LABEL[a]}</div><div class="sub" style="font-size:18px;font-weight:650">${ACTION_NAME[a]}</div>
+				<div class="calib-dup">${dup ? "이미 지정한 버튼" : ""}</div></div>`;
+			mountPlayer(p, playerFrame({ label: "컨트롤러", progress: k / order.length, body, foot: `${k ? `<button class="btn ghost" data-undo>${ic("back", "sm")}이전</button>` : ""}<div class="grow"></div><button class="btn" data-skipbtn>건너뛰기</button>` }));
+			$("[data-skipbtn]").onclick = () => { k++; dup = false; p.render(); };
+			const u = $("[data-undo]"); if (u) u.onclick = () => { k--; delete map[order[k]]; dup = false; p.render(); };
+			document.activeElement && document.activeElement.blur && document.activeElement.blur();
+			Input.waitRaw(raw => {
+				if (Object.values(map).some(m => m.raw === raw)) { dup = true; p.render(); return; }
+				map[a] = { raw }; k++; dup = false; p.render();
+			});
 		},
-		handle(a) { return true; },
-		exit() { Input.capture = null; App.closePlayer(() => { if (wasOnb) { Onboarding.active = true; after && after(); } else App.go("settings"); }); }
+		handle() { return true; },
+		exit() {
+			// 도중에 나가면 이미 지정한 것만 쓰지 않고 이전 설정을 유지한다
+			if (!S.pad || S.pad.v !== 2) { S.pad = { asked: true }; save(); }
+			back();
+		}
 	};
 	App.openPlayer(p);
 }

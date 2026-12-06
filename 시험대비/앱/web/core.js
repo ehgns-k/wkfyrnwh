@@ -30,21 +30,53 @@ const blank = () => ({
 	pad: null,         // 컨트롤러 버튼 배치
 	log: []            // 최근 활동
 });
+/* 저장 위치
+   1. WebView2 localStorage (앱 데이터 폴더)
+   2. 실행 파일이 쓰는 백업 파일 %LOCALAPPDATA%\DsStudy\backup\state.json
+   시작할 때 둘 중 더 최근에 저장된 쪽을 쓴다. 저장소 폴더에는 아무것도 쓰지 않으므로
+   git pull로 갱신해도 기록이 유지된다. */
+const host = window.chrome && chrome.webview ? chrome.webview : null;
+function parseState(txt) {
+	try { const s = typeof txt === "string" ? JSON.parse(txt) : txt; return s && typeof s === "object" && s.v ? s : null; } catch (e) { return null; }
+}
+function migrate(s) {
+	const b = blank();
+	const out = Object.assign(b, s);
+	out.settings = Object.assign(blank().settings, s.settings || {});
+	for (const k of ["xp", "lessons", "blanks", "q", "cards", "checklist"]) if (!out[k] || typeof out[k] !== "object" || Array.isArray(out[k])) out[k] = {};
+	if (!Array.isArray(out.mocks)) out.mocks = [];
+	if (out.mockSession && !out.mockSession.answers) out.mockSession = null;
+	out.v = 1;
+	return out;
+}
 let S = load();
 function load() {
-	try {
-		const s = JSON.parse(localStorage.getItem(KEY));
-		if (s && s.v === 1) return Object.assign(blank(), s);
-	} catch (e) { }
-	return blank();
+	const local = parseState(localStorage.getItem(KEY));
+	const backup = parseState(window.__BACKUP || null);
+	let s = local;
+	if (backup && (!local || (backup.savedAt || 0) > (local.savedAt || 0))) s = backup;
+	return s ? migrate(s) : blank();
 }
-let saveTimer = null;
+let saveTimer = null, backupTimer = null;
+function write() {
+	S.savedAt = Date.now();
+	const txt = JSON.stringify(S);
+	try { localStorage.setItem(KEY, txt); } catch (e) { }
+	return txt;
+}
+function backup(txt, now) {
+	if (!host) return;
+	clearTimeout(backupTimer);
+	const send = () => { try { host.postMessage("save:" + (txt || JSON.stringify(S))); } catch (e) { } };
+	if (now) send(); else backupTimer = setTimeout(send, 3000);
+}
 function save() {
 	clearTimeout(saveTimer);
-	saveTimer = setTimeout(() => localStorage.setItem(KEY, JSON.stringify(S)), 150);
+	saveTimer = setTimeout(() => backup(write()), 150);
 }
-function saveNow() { clearTimeout(saveTimer); localStorage.setItem(KEY, JSON.stringify(S)); }
+function saveNow() { clearTimeout(saveTimer); backup(write(), true); }
 window.addEventListener("beforeunload", saveNow);
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveNow(); });
 
 function addXP(n) {
 	const k = dayKey();
@@ -132,7 +164,7 @@ function unlockedCards() {
 	return D.chapters.filter(ch => { const l = S.lessons[ch.id] || {}; return l.done || l.cardsOpen; }).flatMap(ch => ch.cards);
 }
 function dueCards(now = Date.now()) {
-	return Object.entries(S.cards).filter(([, c]) => c.state !== "new" && c.due <= now).map(([id]) => id);
+	return Object.entries(S.cards).filter(([id, c]) => CMAP[id] && c.state !== "new" && c.due <= now).map(([id]) => id);
 }
 function newCardQuota() {
 	const unseen = unlockedCards().filter(id => !S.cards[id]);
@@ -196,8 +228,8 @@ function recordQ(id, ok) {
 	addXP(ok ? 10 : 3);
 	save();
 }
-const mistakes = () => Object.entries(S.q).filter(([, r]) => r.mistake).map(([id]) => id);
-const dueMistakes = () => Object.entries(S.q).filter(([, r]) => r.mistake && r.mistake.due <= Date.now()).map(([id]) => id);
+const mistakes = () => Object.entries(S.q).filter(([id, r]) => QMAP[id] && r.mistake).map(([id]) => id);
+const dueMistakes = () => Object.entries(S.q).filter(([id, r]) => QMAP[id] && r.mistake && r.mistake.due <= Date.now()).map(([id]) => id);
 
 /* ---------- 숙련도 ---------- */
 function mastery(chId) {

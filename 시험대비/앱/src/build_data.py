@@ -155,10 +155,23 @@ for i, q in enumerate(MOCK, 1):
 src = (ROOT / "anki" / "make_anki.py").read_text(encoding="utf-8")
 ns = {}
 exec(src[src.index("C = []"):src.index("def fmt")], ns)
+# 카드 번호는 ids.json에 고정해 둔다. 카드를 중간에 넣거나 순서를 바꿔도
+# 기존 카드의 학습 기록이 다른 카드로 옮겨 가지 않는다.
+import hashlib
+IDS = SRC / "ids.json"
+reg = json.loads(IDS.read_text(encoding="utf-8")) if IDS.exists() else {}
+def card_id(tag, q):
+    k = hashlib.sha1((tag + "\n" + q.strip()).encode("utf-8")).hexdigest()[:16]
+    if k not in reg:
+        reg[k] = "C%d" % (max([int(v[1:]) for v in reg.values()] + [0]) + 1)
+    return reg[k]
 CARDS = []
 for i, (tag, q, a) in enumerate(ns["C"]):
-    CARDS.append({"id": f"C{i+1}", "ch": tag[2:], "front": H(q.replace("\n```", "\n\n```").replace("```\n", "```\n", 1)),
+    CARDS.append({"id": card_id(tag, q), "ch": tag[2:], "front": H(q.replace("\n```", "\n\n```").replace("```\n", "```\n", 1)),
                   "back": H(a.replace("\n```", "\n\n```"))})
+
+assert len({c["id"] for c in CARDS}) == len(CARDS), "카드 앞면 중복"
+IDS.write_text(json.dumps(reg, ensure_ascii=False, indent=0, sort_keys=True) + "\n", encoding="utf-8")
 
 # ---------- 묶기 ----------
 CHAPTERS = []
