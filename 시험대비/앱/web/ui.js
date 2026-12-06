@@ -74,9 +74,16 @@ const App = {
 			app.innerHTML = `<aside class="side"><div class="brand"><div class="brand-mark">${ic("book")}</div><div><div class="brand-name">자료구조</div><div class="brand-sub">2회고사</div></div></div><nav class="nav"></nav><div class="side-foot"></div></aside><main class="main"></main>`;
 		}
 		const mc = mistakes().length;
-		$(".nav").innerHTML = NAV.map(([id, label, icon]) =>
-			`<button data-nav="${id}" class="${this.page === id || (this.page === "mock-result" && id === "mock") ? "on" : ""}">${ic(icon)}<span>${label}</span>${id === "mistakes" && mc ? `<span class="badge">${mc}</span>` : ""}</button>`).join("");
-		$$(".nav button").forEach(b => b.onclick = () => this.go(b.dataset.nav));
+		if (!$(".nav button")) {
+			$(".nav").innerHTML = NAV.map(([id, label, icon]) => `<button data-nav="${id}">${ic(icon)}<span>${label}</span><span class="badge" hidden></span></button>`).join("");
+			$$(".nav button").forEach(b => b.onclick = () => this.go(b.dataset.nav));
+		}
+		$$(".nav button").forEach(b => {
+			const id = b.dataset.nav;
+			b.classList.toggle("on", this.page === id || (this.page === "mock-result" && id === "mock"));
+			const bd = $(".badge", b);
+			if (id === "mistakes" && mc) { bd.hidden = false; bd.textContent = mc; } else bd.hidden = true;
+		});
 		if (!$(".hintbar")) { const h = document.createElement("div"); h.className = "hintbar"; document.body.appendChild(h); }
 		$(".side-foot").innerHTML = `<div class="row"><span>연속 학습</span><b>${streak()}일</b></div><div class="row"><span>오늘</span><b>${todayXP()} XP</b></div><div class="row"><span>시험</span><b>${ddayText(daysLeft())}</b></div>`;
 	},
@@ -99,7 +106,7 @@ const App = {
 		const main = $(".main");
 		const prev = keepFocus && document.activeElement && document.activeElement.dataset.key;
 		const fn = PAGES[this.page] || PAGES.home;
-		main.innerHTML = `<div class="page pop">${fn(this.params)}</div>`;
+		main.innerHTML = `<div class="page">${fn(this.params)}</div>`;
 		(PAGE_WIRE[this.page] || (() => { }))(main, this.params);
 		Input.paintGlyphs(main);
 		this.renderShell();
