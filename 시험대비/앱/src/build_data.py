@@ -11,6 +11,7 @@ sys.path.insert(0, str(SRC))
 from mock import MOCK
 from practice import CH, MC, KILLER, PARTS, STEM, BLANK_ALT
 from refs import REFS, REWORD, CTX
+from cloze import cloze
 import judge_check
 REPO = ROOT.parent
 
@@ -268,6 +269,12 @@ CARDS = []
 for i, (tag, q, a) in enumerate(ns["C"]):
     CARDS.append({"id": card_id(tag, q), "ch": tag[2:], "front": H(q.replace("\n```", "\n\n```").replace("```\n", "```\n", 1)),
                   "back": H(a.replace("\n```", "\n\n```"))})
+    # 뒷면이 코드인 카드는 키보드로 직접 쓰는 코드 카드로 만든다
+    m = re.search(r"```c?\n(.*?)```", a, re.S)
+    if m:
+        tpl, slots = cloze(m.group(1).rstrip("\n").replace("\t", "    "))
+        note = (a[:m.start()] + a[m.end():]).strip()
+        CARDS[-1].update(kind="code", code=tpl, slots=slots, note=H(note) if note else "")
 
 assert len({c["id"] for c in CARDS}) == len(CARDS), "카드 앞면 중복"
 IDS.write_text(json.dumps(reg, ensure_ascii=False, indent=0, sort_keys=True) + "\n", encoding="utf-8")

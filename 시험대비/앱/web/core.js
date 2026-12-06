@@ -162,19 +162,27 @@ function previewIvl(c, g) {
 	return `${n.ivl}일`;
 }
 
-function unlockedCards() {
-	return D.chapters.filter(ch => { const l = S.lessons[ch.id] || {}; return l.done || l.cardsOpen; }).flatMap(ch => ch.cards);
+// 카드는 두 종류: 개념 카드(뒤집어 보고 스스로 평가, 컨트롤러)와 코드 카드(직접 써서 자동 채점, 키보드)
+const isCode = id => !!(CMAP[id] && CMAP[id].kind === "code");
+const ofKind = kind => id => kind === "code" ? isCode(id) : !isCode(id);
+function unlockedCards(kind = "concept") {
+	return D.chapters.filter(ch => { const l = S.lessons[ch.id] || {}; return l.done || l.cardsOpen; }).flatMap(ch => ch.cards).filter(ofKind(kind));
 }
-function dueCards(now = Date.now()) {
-	return Object.entries(S.cards).filter(([id, c]) => CMAP[id] && c.state !== "new" && c.due <= now).map(([id]) => id);
+function dueCards(now = Date.now(), kind = "concept") {
+	return Object.entries(S.cards).filter(([id, c]) => CMAP[id] && ofKind(kind)(id) && c.state !== "new" && c.due <= now).map(([id]) => id);
 }
-function newCardQuota() {
-	const unseen = unlockedCards().filter(id => !S.cards[id]);
+function newCardQuota(kind = "concept") {
+	const unseen = unlockedCards(kind).filter(id => !S.cards[id]);
 	if (!unseen.length) return [];
 	const left = Math.max(1, daysLeft() - 1);
-	const seenToday = Object.values(S.cards).filter(c => c.firstDay === dayKey()).length;
-	const per = Math.max(15, Math.ceil((unseen.length + seenToday) / left));
+	const seenToday = Object.entries(S.cards).filter(([id, c]) => ofKind(kind)(id) && c.firstDay === dayKey()).length;
+	const per = Math.max(kind === "code" ? 6 : 15, Math.ceil((unseen.length + seenToday) / left));
 	return unseen.slice(0, Math.max(0, per - seenToday));
+}
+// 오늘 쓸 코드: 복습할 코드 카드 → 다시 쓸 코드 빈칸 → 새 코드 카드
+function codeQueue() {
+	const due = dueCards(Date.now(), "code").sort((a, b) => S.cards[a].due - S.cards[b].due);
+	return [...due.map(id => ({ t: "card", id })), ...dueCode().map(key => ({ t: "blank", key })), ...newCardQuota("code").map(id => ({ t: "card", id }))];
 }
 function rateCard(id, g) {
 	const c = cardState(id);
@@ -291,10 +299,11 @@ function plan() {
 	const tasks = [];
 	const due = dueCards().length + Math.min(newCardQuota().length, 60);
 	const dm = dueMistakes().length;
-	if (due) tasks.push({ kind: "review", title: "카드 복습", sub: `${due}장`, minutes: Math.ceil(due * 0.25) });
+	// 시험의 절반 이상이 코드 문항이므로 코드 쓰기를 개념 카드보다 먼저 한다
+	const cq = codeQueue().length;
 	if (dm) tasks.push({ kind: "mistakes", title: "오답 다시 풀기", sub: `${dm}문항`, minutes: dm * 2 });
-	const dc = dueCode().length;
-	if (dc) tasks.push({ kind: "code", title: "코드 빈칸 복습", sub: `${dc}개`, minutes: dc * 3 });
+	if (cq) tasks.push({ kind: "code", title: "코드 쓰기", sub: `${cq}개`, minutes: Math.ceil(cq * 1.5) });
+	if (due) tasks.push({ kind: "review", title: "개념 카드", sub: `${due}장`, minutes: Math.ceil(due * 0.25) });
 
 	const remain = D.chapters.filter(ch => !(S.lessons[ch.id] || {}).done);
 	if (remain.length) {

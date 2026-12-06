@@ -37,7 +37,7 @@ function codeFillHtml(code, ctx, re, slot) {
 	return `<div class="codefill">${ctx ? `<div class="ctx">${esc(ctx)}</div>` : ""}${body}</div>`;
 }
 function slotInput(attr, val, accept, res, label) {
-	const w = Math.max(7, Math.min(30, Math.max(accept.length, (val || "").length) + 3));
+	const w = Math.max(7, Math.min(56, Math.max(accept.length, (val || "").length) + 3));
 	const cls = res === true ? "right" : res === false ? "wrong" : res === "wait" ? "wait" : "";
 	return `${label ? `<span class="bn">${label}</span>` : ""}<input ${attr} class="${cls}" style="width:${w}ch" value="${esc(val || "")}" autocomplete="off" spellcheck="false" ${res !== undefined ? "readonly tabindex=-1" : ""}>`;
 }
@@ -480,10 +480,13 @@ class LessonPlayer {
 			const acc = qs.length ? Math.round(100 * qs.filter(r => r.last).length / qs.length) : 0;
 			const body = `<div class="done-screen"><div class="done-badge">${ic("check")}</div><h1>${chName(ch.id)} 완료</h1><div class="sub">${esc(ch.title)}</div>
 				<div class="kpis"><div class="kpi"><b>${acc}%</b><span>확인 문제</span></div><div class="kpi"><b>${ch.cards.length}</b><span>새 카드</span></div><div class="kpi"><b>${mastery(ch.id)}%</b><span>숙련도</span></div></div></div>`;
-			const foot = `<div class="grow"></div><button class="btn big" data-cards>카드 복습${glyph("x")}</button><button class="btn primary big" data-home data-autofocus>완료${glyph("a")}</button>`;
+			// 단원을 마치면 바로 이 단원의 코드를 써 보고(키보드), 개념 카드는 오늘 복습에 들어간다
+			const codeIds = ch.cards.filter(id => isCode(id));
+			const foot = `<div class="grow"></div><button class="btn big" data-cards>개념 카드${glyph("y")}</button>${codeIds.length ? `<button class="btn big" data-code>코드 쓰기 ${codeIds.length}${glyph("x")}</button>` : ""}<button class="btn primary big" data-home data-autofocus>완료${glyph("a")}</button>`;
 			this.frame(body, foot);
 			$("[data-home]").onclick = () => { this.L.pos = 0; save(); App.closePlayer(() => App.go("home")); };
 			$("[data-cards]").onclick = () => { this.L.pos = 0; save(); App.closePlayer(() => startCards(ch.id)); };
+			const cd = $("[data-code]"); if (cd) cd.onclick = () => { this.L.pos = 0; save(); App.closePlayer(() => startCodeSession(codeIds.map(id => ({ t: "card", id })))); };
 		}
 	}
 	seen(it) { this.L.seen = this.L.seen || {}; const k = it.t + (it.i ?? it.id); const s = !!this.L.seen[k]; this.L.seen[k] = 1; return s; }
@@ -506,34 +509,142 @@ class LessonPlayer {
 		if (a === "start") { this.toc(); return true; }
 		if (it.t === "step" && a === "a" && document.activeElement && document.activeElement.tagName === "IMG") { openLightbox(document.activeElement.src); return true; }
 		if (it.t === "gate" && a === "x") { $(this.gateAll ? "[data-lesson]" : "[data-skip]").click(); return true; }
-		if (it.t === "done" && a === "x") { $("[data-cards]").click(); return true; }
+		if (it.t === "done" && a === "y") { $("[data-cards]").click(); return true; }
+		if (it.t === "done" && a === "x" && $("[data-code]")) { $("[data-code]").click(); return true; }
 		return false;
 	}
 	exit() { saveNow(); App.closePlayer(); }
 }
 
-/* ---------- 코드 빈칸 복습 ---------- */
-// 단원 진단에서 틀린 코드는 다음 날, 맞힌 코드는 간격을 늘려 다시 쓴다.
-function startCodeReview(keys) {
-	const sets = (keys || dueCode()).map(k => blankSet(k)).filter(Boolean);
-	if (!sets.length) { toast("복습할 코드 없음"); return; }
-	App.openPlayer(new CodePlayer(sets));
+/* ---------- 코드 쓰기: 코드 카드와 코드 빈칸 복습 ---------- */
+// 코드는 뒤집어 보는 대신 직접 써 본다. 칸마다 같은 뜻의 식이면 정답이고,
+// 결과에 따라 간격 반복 일정이 자동으로 정해진다(전부 맞으면 알맞음, 하나라도 틀리면 다시).
+const ivlText = due => {
+	const ms = due - Date.now();
+	if (ms < 60 * MIN) return `${Math.max(1, Math.round(ms / MIN))}분`;
+	if (ms < DAY) return `${Math.round(ms / (60 * MIN))}시간`;
+	return `${Math.round(ms / DAY)}일`;
+};
+class CodeCardStep {
+	constructor(id, done) { this.id = id; this.c = CMAP[id]; this.done = done; this.vals = {}; this.res = null; this.isNew = cardState(id).state === "new"; }
+	isDone() { return !!this.res; }
+	accepts(k) { return [this.c.slots[k]].concat(S.accept[`${this.id}:${k}`] || []); }
+	codeHtml() {
+		return codeFillHtml(this.c.code, "", /⟦(\d+)⟧/g, k => slotInput(`data-n="${k}"`, this.vals[k], this.c.slots[+k], this.res ? this.res[k] : undefined, ""));
+	}
+	render(frame, meta) {
+		const r = this.res, c = this.c;
+		const wrong = r ? c.slots.map((_, k) => k).filter(k => !r[k]) : [];
+		const body = `<div class="kicker">${meta}${this.isNew ? " · 새 카드" : ""}</div><div class="prose card-q">${c.front}</div>
+			${this.codeHtml()}
+			${r && wrong.length ? `<div class="fixes">${wrong.map(k => fixHtml(k + 1, (this.vals[k] || "").trim(), [c.slots[k]], null, "", `${this.id}:${k}:${(this.vals[k] || "").trim()}`)).join("")}</div>` : ""}
+			${r && c.note ? `<div class="explain"><div class="prose">${c.note}</div></div>` : ""}`;
+		let foot, cls = "";
+		if (!r) foot = `<div class="grow"></div><button class="btn" data-reveal>정답 보기${glyph("x")}</button><button class="btn primary big" data-check>확인${glyph("a")}</button>`;
+		else {
+			cls = wrong.length ? "bad" : "ok";
+			foot = `<div class="grow verdict">${ic(wrong.length ? "x" : "check")}${c.slots.length - wrong.length} / ${c.slots.length}<span class="muted ivl">다음 ${ivlText(S.cards[this.id].due)}</span></div><button class="btn ${wrong.length ? "bad" : "ok"} big" data-next data-autofocus>계속${glyph("a")}</button>`;
+		}
+		frame(body, foot, cls);
+		const p = $(".player");
+		$$("[data-n]", p).forEach(el => el.oninput = () => {
+			this.vals[el.dataset.n] = el.value;
+			el.style.width = Math.max(7, Math.min(56, Math.max(c.slots[+el.dataset.n].length, el.value.length) + 3)) + "ch";
+		});
+		const ck = $("[data-check]", p); if (ck) ck.onclick = () => this.check();
+		const rv = $("[data-reveal]", p); if (rv) rv.onclick = () => this.check(true);
+		const nx = $("[data-next]", p); if (nx) nx.onclick = () => this.done(wrong.length === 0);
+		$$("[data-accept]", p).forEach(b => b.onclick = () => {
+			const [id, k, ...v] = b.dataset.accept.split(":");
+			acceptUser(`${id}:${k}`, v.join(":"));
+			this.grade();
+			// 내 답이 맞았던 것이면 일정도 맞힌 것으로 다시 정한다
+			if (c.slots.every((_, j) => this.res[j])) { S.cards[this.id] = this.before; rateCard(this.id, 3); }
+			this.rerender();
+		});
+		if (!r) { const f = $("[data-n]", p); if (f) f.focus({ preventScroll: true }); }
+	}
+	grade() {
+		this.res = {};
+		const sl = this.c.slots;
+		sl.forEach((_, k) => { const v = (this.vals[k] || "").trim(); this.res[k] = !!v && CCanon.equal(v, this.accepts(k)); });
+		// 서로 영향을 주지 않는 두 문장의 순서를 바꿔 쓴 경우도 맞음
+		const lhs = t => { const m = /^(.*?[^=!<>])=(?!=)/.exec(t); return m ? m[1].replace(/\s+/g, "") : null; };
+		const flat = t => t.replace(/\s+/g, "");
+		const indep = (x, y) => { const lx = lhs(x), ly = lhs(y); return lx && ly && !flat(y).includes(lx) && !flat(x).includes(ly); };
+		sl.forEach((_, k) => {
+			if (this.res[k]) return;
+			const v = (this.vals[k] || "").trim();
+			if (!v) return;
+			for (let j = 0; j < sl.length; j++) {
+				if (j === k || this.res[j]) continue;
+				const w = (this.vals[j] || "").trim();
+				if (w && CCanon.equal(v, [sl[j]]) && CCanon.equal(w, [sl[k]]) && indep(sl[j], sl[k])) { this.res[k] = this.res[j] = true; break; }
+			}
+		});
+		return sl.filter((_, k) => this.res[k]).length;
+	}
+	check(giveUp) {
+		const ok = this.grade();
+		const all = ok === this.c.slots.length && !giveUp;
+		this.before = S.cards[this.id] ? Object.assign({}, S.cards[this.id]) : undefined;
+		if (!this.before) delete S.cards[this.id];
+		rateCard(this.id, all ? 3 : 1);
+		addXP(ok);
+		this.rerender();
+	}
+	handle(a) {
+		if (!this.res) {
+			if (a === "x") { this.check(true); return true; }
+			if (a === "a") {
+				const el = document.activeElement;
+				if (el && el.dataset.n !== undefined) {
+					const list = $$("[data-n]", $(".player")), i = list.indexOf(el);
+					if (i < list.length - 1) list[i + 1].focus(); else this.check();
+					return true;
+				}
+			}
+		}
+		return false;
+	}
 }
-class CodePlayer {
-	constructor(sets) { this.sets = sets; this.i = 0; this.ok = 0; this.step = null; }
+function startCodeSession(items) {
+	const q = items || codeQueue();
+	if (!q.length) { toast("쓸 코드 없음"); return; }
+	App.openPlayer(new CodeSession(q));
+}
+class CodeSession {
+	constructor(q) { this.q = q.slice(); this.done = 0; this.ok = 0; this.retry = new Set(); this.step = null; }
 	render() {
-		if (this.i >= this.sets.length) return this.finish();
-		this.step = new BlankStep(this.sets[this.i], ok => { if (ok) this.ok++; this.i++; this.render(); });
-		const fr = (b, f, c) => mountPlayer(this, playerFrame({ label: "코드 빈칸 복습", progress: this.i / this.sets.length, count: `${this.i + 1} / ${this.sets.length}`, body: b, foot: f, footCls: c }), this.keep);
-		this.step.rerender = () => { this.keep = true; this.step.render(fr, chName(this.sets[this.i].ch)); this.keep = false; };
-		this.step.render(fr, chName(this.sets[this.i].ch));
+		const it = this.q[0];
+		if (!it) return this.finish();
+		const next = ok => {
+			this.q.shift(); this.done++; if (ok) this.ok++;
+			// 틀린 코드 카드는 이번 세션 안에서 몇 장 뒤에 한 번 더 쓴다
+			if (!ok && it.t === "card" && !this.retry.has(it.id)) { this.retry.add(it.id); this.q.splice(Math.min(this.q.length, 3), 0, it); }
+			this.render();
+		};
+		const label = "코드 쓰기", total = this.done + this.q.length;
+		const fr = (b, f, c) => mountPlayer(this, playerFrame({ label, progress: this.done / total, count: `${this.q.length}개 남음`, body: b, foot: f, footCls: c }), this.keep);
+		if (it.t === "card") {
+			this.step = new CodeCardStep(it.id, next);
+			const meta = chName(CMAP[it.id].ch) + " · 코드 카드";
+			this.step.rerender = () => { this.keep = true; this.step.render(fr, meta); this.keep = false; };
+			this.step.render(fr, meta);
+		} else {
+			const set = blankSet(it.key);
+			this.step = new BlankStep(set, next);
+			const meta = chName(set.ch) + " · 코드 빈칸";
+			this.step.rerender = () => { this.keep = true; this.step.render(fr, meta); this.keep = false; };
+			this.step.render(fr, meta);
+		}
 	}
 	handle(a) { return this.step ? this.step.handle(a) : false; }
 	finish() {
 		this.step = null;
-		const body = `<div class="done-screen"><div class="done-badge">${ic("check")}</div><h1>코드 빈칸 복습 완료</h1>
-			<div class="kpis"><div class="kpi"><b>${this.ok} / ${this.sets.length}</b><span>전부 정답</span></div><div class="kpi"><b>${dueCode().length}</b><span>남은 복습</span></div></div></div>`;
-		mountPlayer(this, playerFrame({ label: "코드 빈칸 복습", progress: 1, body, foot: `<div class="grow"></div><button class="btn primary big" data-autofocus data-end>완료${glyph("a")}</button>` }));
+		const body = `<div class="done-screen"><div class="done-badge">${ic("check")}</div><h1>코드 쓰기 완료</h1>
+			<div class="kpis"><div class="kpi"><b>${this.ok} / ${this.done}</b><span>전부 정답</span></div><div class="kpi"><b>${codeQueue().length}</b><span>남은 코드</span></div></div></div>`;
+		mountPlayer(this, playerFrame({ label: "코드 쓰기", progress: 1, body, foot: `<div class="grow"></div><button class="btn primary big" data-autofocus data-end>완료${glyph("a")}</button>` }));
 		$("[data-end]").onclick = () => App.closePlayer();
 	}
 	exit() { saveNow(); App.closePlayer(); }
@@ -544,12 +655,12 @@ function startCards(chId) {
 	const now = Date.now();
 	let due = dueCards(now), fresh = newCardQuota();
 	if (chId) {
-		const set = new Set(CHMAP[chId].cards);
+		const cs = CHMAP[chId].cards.filter(id => !isCode(id)), set = new Set(cs);
 		due = due.filter(id => set.has(id));
-		fresh = CHMAP[chId].cards.filter(id => !S.cards[id]).slice(0, 40);
-		if (!due.length && !fresh.length) due = CHMAP[chId].cards.slice();
+		fresh = cs.filter(id => !S.cards[id]).slice(0, 40);
+		if (!due.length && !fresh.length) due = cs.slice();
 	}
-	due.sort((a, b) => S.cards[a].due - S.cards[b].due);
+	due.sort((a, b) => (S.cards[a] ? S.cards[a].due : 0) - (S.cards[b] ? S.cards[b].due : 0));
 	const q = [...due, ...fresh];
 	if (!q.length) { toast("복습할 카드 없음"); return; }
 	App.openPlayer(new CardPlayer(q));
@@ -572,7 +683,7 @@ class CardPlayer {
 			const R = [[1, "again", "다시", "b"], [2, "hard", "어려움", "y"], [3, "good", "알맞음", "a"], [4, "easy", "쉬움", "x"]];
 			foot = `<div class="rates">${R.map(([g, cls, label, act]) => `<button class="rate ${cls}" data-rate="${g}" ${g === 3 ? "data-autofocus" : ""}>${label}<small>${previewIvl(st, g)}${glyph(act)}</small></button>`).join("")}</div>`;
 		}
-		mountPlayer(this, playerFrame({ label: "카드 복습", progress: this.done / (this.done + this.queue.length), count: `${this.queue.length}장 남음`, body, foot }));
+		mountPlayer(this, playerFrame({ label: "개념 카드", progress: this.done / (this.done + this.queue.length), count: `${this.queue.length}장 남음`, body, foot }));
 		const f = $("[data-flip]"); if (f) f.onclick = () => this.flip();
 		$$("[data-rate]").forEach(b => b.onclick = () => this.rate(+b.dataset.rate));
 	}
@@ -600,7 +711,7 @@ class CardPlayer {
 		this.queue = [];
 		const body = `<div class="done-screen"><div class="done-badge">${ic("check")}</div><h1>복습 완료</h1>
 			<div class="kpis"><div class="kpi"><b>${this.done}</b><span>평가</span></div><div class="kpi"><b>${this.done ? Math.round(100 * this.good / this.done) : 0}%</b><span>기억</span></div><div class="kpi"><b>+${this.done * 2}</b><span>XP</span></div></div></div>`;
-		mountPlayer(this, playerFrame({ label: "카드 복습", progress: 1, body, foot: `<div class="grow"></div><button class="btn primary big" data-autofocus data-end>완료${glyph("a")}</button>` }));
+		mountPlayer(this, playerFrame({ label: "개념 카드", progress: 1, body, foot: `<div class="grow"></div><button class="btn primary big" data-autofocus data-end>완료${glyph("a")}</button>` }));
 		$("[data-end]").onclick = () => App.closePlayer();
 	}
 	exit() { App.closePlayer(); }

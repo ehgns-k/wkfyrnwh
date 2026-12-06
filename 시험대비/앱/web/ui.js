@@ -34,7 +34,7 @@ const ICON = {
 const ic = (n, cls = "") => `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
 
 const NAV = [
-	["home", "홈", "home"], ["path", "학습 경로", "path"], ["review", "카드 복습", "cards"],
+	["home", "홈", "home"], ["path", "학습 경로", "path"], ["review", "카드", "cards"],
 	["killer", "킬러 노트", "bolt"], ["mock", "모의고사", "exam"], ["mistakes", "오답 노트", "note"],
 	["stats", "기록", "chart"], ["settings", "설정", "gear"]
 ];
@@ -361,7 +361,7 @@ function runTask(t) {
 	if (t.kind === "review") startCards();
 	else if (t.kind === "mistakes") startQuiz(dueMistakes().length ? dueMistakes() : mistakes(), "오답 다시 풀기");
 	else if (t.kind === "chapter") startChapter(t.ch);
-	else if (t.kind === "code") startCodeReview();
+	else if (t.kind === "code") startCodeSession();
 	else if (t.kind === "killer") startQuiz(killerPool().slice(0, 6), "킬러 문항");
 	else if (t.kind === "mock") App.go("mock");
 	else if (t.kind === "checklist") App.go("killer");
@@ -421,7 +421,7 @@ PAGES.home = () => {
 				<div class="task-ic">${ic(TASK_ICON[next.kind])}</div>
 				<div class="grow"><div class="muted" style="font-size:13px;font-weight:650">다음 학습</div><div class="t">${esc(next.title)}</div></div>
 				<button class="btn primary big" data-run="0" data-autofocus data-key="run0">${ic("play", "sm")}이어서 하기${glyph("select")}</button>
-			</div>` : `<div class="next-task"><div class="t">오늘 계획 완료</div><button class="btn big right-align" data-go="review" data-key="gor">카드 복습</button></div>`}
+			</div>` : `<div class="next-task"><div class="t">오늘 계획 완료</div><button class="btn big right-align" data-go="review" data-key="gor">카드</button></div>`}
 		</div>
 		<div class="card ring-wrap">
 			<svg class="ring" viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="40"/><circle class="fg" cx="50" cy="50" r="40" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}" transform="rotate(-90 50 50)"/></svg>
@@ -485,29 +485,32 @@ PAGE_WIRE.path = main => {
 PAGES.review = () => {
 	const due = dueCards(), fresh = newCardQuota();
 	const st = { new: 0, learning: 0, review: 0 };
-	Object.values(S.cards).forEach(c => st[c.state === "relearning" ? "learning" : c.state]++);
+
 	const unlocked = unlockedCards().length;
-	const retained = Object.values(S.cards).filter(c => c.state === "review");
+	const retained = Object.entries(S.cards).filter(([id, c]) => !isCode(id) && c.state === "review").map(([, c]) => c);
 	const avgR = retained.length ? Math.round(100 * retained.reduce((a, c) => a + cardR(c), 0) / retained.length) : 0;
 	return `
-	<div class="page-head"><h1>카드 복습</h1><span class="chip">유지율 목표 ${Math.round(S.settings.retention * 100)}%</span></div>
+	<div class="page-head"><h1>개념 카드</h1><span class="chip">유지율 목표 ${Math.round(S.settings.retention * 100)}%</span></div>
 	<div class="grid g4">
 		<div class="card pad"><div class="stat-num">${due.length}</div><div class="stat-label">복습 예정</div></div>
 		<div class="card pad"><div class="stat-num">${fresh.length}</div><div class="stat-label">오늘 새 카드</div></div>
-		<div class="card pad"><div class="stat-num">${Object.keys(S.cards).length} / ${D.cards.length}</div><div class="stat-label">학습한 카드</div></div>
+		<div class="card pad"><div class="stat-num">${D.cards.filter(c => !isCode(c.id) && S.cards[c.id]).length} / ${D.cards.filter(c => !isCode(c.id)).length}</div><div class="stat-label">학습한 카드</div></div>
 		<div class="card pad"><div class="stat-num">${avgR}%</div><div class="stat-label">현재 기억률</div></div>
 	</div>
-	<div class="mt2 row"><button class="btn primary big" data-cards="all" data-autofocus data-key="call" ${due.length + fresh.length ? "" : "disabled"}>${ic("play", "sm")}복습 시작${glyph("a")}</button></div>
+	<div class="mt2 row"><button class="btn primary big" data-cards="all" data-autofocus data-key="call" ${due.length + fresh.length ? "" : "disabled"}>${ic("play", "sm")}개념 카드 복습${glyph("a")}</button>
+		<button class="btn big" data-code data-key="ccode" ${codeQueue().length ? "" : "disabled"}>${ic("code", "sm")}코드 쓰기 ${codeQueue().length}</button></div>
 	<h2>단원별 카드</h2>
 	<div class="card list">${D.chapters.map(ch => {
 		const open = (S.lessons[ch.id] || {}).done || (S.lessons[ch.id] || {}).cardsOpen;
-		const seen = ch.cards.filter(id => S.cards[id]).length;
-		const d = ch.cards.filter(id => S.cards[id] && S.cards[id].due <= Date.now()).length;
+		const cs = ch.cards.filter(id => !isCode(id));
+		const seen = cs.filter(id => S.cards[id]).length;
+		const d = cs.filter(id => S.cards[id] && S.cards[id].due <= Date.now()).length;
 		return `<button class="li" data-cards="${ch.id}" data-key="c${ch.id}"><div class="grow"><b>${chName(ch.id)}</b> <span class="muted">${esc(ch.title)}</span></div>
-			${open ? `<span class="chip">${seen} / ${ch.cards.length}</span>${d ? `<span class="chip primary">복습 ${d}</span>` : ""}` : `<span class="chip">${ic("lock", "sm")}${ch.cards.length}장</span>`}${ic("chev", "sm")}</button>`;
+			${open ? `<span class="chip">${seen} / ${cs.length}</span>${d ? `<span class="chip primary">복습 ${d}</span>` : ""}` : `<span class="chip">${ic("lock", "sm")}${cs.length}장</span>`}${ic("chev", "sm")}</button>`;
 	}).join("")}</div>`;
 };
-PAGE_WIRE.review = main => $$("[data-cards]", main).forEach(b => b.onclick = async () => {
+PAGE_WIRE.review = main => { const c = $("[data-code]", main); if (c) c.onclick = () => startCodeSession(); PAGE_WIRE.reviewCards(main); };
+PAGE_WIRE.reviewCards = main => $$("[data-cards]", main).forEach(b => b.onclick = async () => {
 	const ch = b.dataset.cards;
 	if (ch === "all") return startCards();
 	const L = S.lessons[ch] = S.lessons[ch] || {};
