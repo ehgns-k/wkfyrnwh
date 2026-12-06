@@ -39,7 +39,8 @@ const Input = {
 	held: {},
 	prevRaw: new Set(),
 	hatAxes: new Set([9]),
-	rest: {},
+	axisOk: {},     // 가운데로 돌아온 적이 있는 축만 방향 입력으로 받는다
+	axisSince: {},  // 축이 한쪽으로 기운 시각
 	padId: "",
 	init(handler) {
 		this.handler = handler;
@@ -101,10 +102,17 @@ const Input = {
 	},
 	pads() { return Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(p => p && p.connected !== false); },
 	vp(gp) { const v = /Vendor: (\w{4})/i.exec(gp.id), p = /Product: (\w{4})/i.exec(gp.id); return v && p ? (v[1] + p[1]).toLowerCase() : gp.id; },
+	name(gp) { return gp.id.replace(/\(.*\)/g, "").replace(/STANDARD GAMEPAD/i, "").trim().toLowerCase(); },
 	pick(pads) {
-		// 같은 장치가 표준/비표준 두 개로 잡히면 비표준 쪽을 쓴다
-		const list = pads.filter(p => !(p.mapping === "standard" && pads.some(q => q !== p && q.mapping !== "standard" && this.vp(q) === this.vp(p))));
-		return list.find(p => p.buttons.some(b => b.pressed)) || list[0];
+		// 같은 장치가 표준/비표준 두 개로 잡히면(8BitDo Micro) 비표준 쪽만 쓴다
+		const same = (p, q) => this.vp(p) === this.vp(q) || this.name(p) === this.name(q);
+		const list = pads.filter(p => !(p.mapping === "standard" && pads.some(q => q !== p && q.mapping !== "standard" && same(p, q))));
+		// 한 번 고른 장치를 계속 쓴다. 다른 장치는 버튼을 누를 때만 바꾼다
+		const cur = list.find(p => p.index + p.id === this.padKey);
+		if (cur && !list.some(p => p !== cur && p.buttons.some(b => b.pressed) && !cur.buttons.some(b => b.pressed))) return cur;
+		const next = list.find(p => p.buttons.some(b => b.pressed)) || cur || list[0];
+		if (next) this.padKey = next.index + next.id;
+		return next;
 	},
 	isMicro(gp) { return /2dc8.?9020|micro/i.test(gp.id) || this.vp(gp) === "2dc89020"; },
 	base(gp) {
@@ -128,8 +136,9 @@ const Input = {
 		// 축은 연결 직후 값을 쉬는 위치로 보고, 그 위치에서 크게 벗어날 때만 입력으로 본다
 		const out = [];
 		const key = gp.index + ":" + gp.id;
-		if (!this.rest[key]) this.rest[key] = gp.axes.map(v => (Math.abs(v) < 0.2 ? 0 : v));
-		const rest = this.rest[key];
+		const ok = this.axisOk[key] = this.axisOk[key] || {};
+		const since = this.axisSince[key] = this.axisSince[key] || {};
+		const now = performance.now();
 		gp.buttons.forEach((b, i) => { if (b.pressed || b.value > 0.6) out.push(`b${i}`); });
 		gp.axes.forEach((v, i) => {
 			if (v > 1.05) this.hatAxes.add(i);          // 쉬는 위치가 1보다 큰 축은 hat
@@ -139,9 +148,13 @@ const Input = {
 				if (Math.abs(near[0] - v) < 0.1) near[1].forEach(d => out.push(`h${i}${d}`));
 				return;
 			}
-			const d = v - (rest[i] || 0);
-			if (d < -0.6) out.push(`a${i}-`);
-			if (d > 0.6) out.push(`a${i}+`);
+			if (Math.abs(v) < 0.25) { ok[i] = true; since[i] = 0; return; }
+			if (!ok[i]) return;
+			if (Math.abs(v) < 0.6) return;
+			if (!since[i]) since[i] = now;
+			// 8초 넘게 한쪽으로 고정된 축은 고장 난 입력으로 보고 다시 가운데로 올 때까지 무시한다
+			if (now - since[i] > 8000) { ok[i] = false; since[i] = 0; return; }
+			out.push(v < 0 ? `a${i}-` : `a${i}+`);
 		});
 		return out;
 	},
@@ -173,7 +186,10 @@ const Input = {
 		const now = performance.now();
 		const gp = this.pick(pads);
 		if (!gp) return;
-		if (gp.id !== this.padId) { this.padId = gp.id; this.prevRaw = new Set(this.raw(gp)); this.held = {}; return; }
+		if (gp.index + gp.id !== this.padId) { this.padId = gp.index + gp.id; this.prevRaw = new Set(this.raw(gp)); this.held = {}; return; }
+		this.lastRaw = this.raw(gp);
+		const rv = document.getElementById("rawview");
+		if (rv) { const t = this.lastRaw.join(" ") || "-"; if (rv.textContent !== t) rv.textContent = t; }
 		const { on, raw } = this.active(gp);
 		const fresh = [...raw].filter(r => !this.prevRaw.has(r));
 		this.prevRaw = raw;
@@ -195,7 +211,7 @@ const Input = {
 			if (!h) { next[act] = { t: now, rep: now + 380 }; this.fire(act); }
 			else {
 				next[act] = h;
-				if (["up", "down", "left", "right", "l2", "r2"].includes(act) && now >= h.rep) { h.rep = now + 110; this.fire(act); }
+				if (["up", "down", "left", "right", "l2", "r2"].includes(act) && now >= h.rep && now - h.t < 4000) { h.rep = now + 110; this.fire(act); }
 			}
 		}
 		this.held = next;

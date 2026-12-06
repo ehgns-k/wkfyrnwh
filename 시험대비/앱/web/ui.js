@@ -113,15 +113,53 @@ const App = {
 	},
 	focusFirst(root) {
 		const pref = $("[data-autofocus]", root) || this.focusables(root)[0];
-		if (pref) pref.focus({ preventScroll: false });
+		if (pref) { pref.focus({ preventScroll: false }); if (root.classList && root.classList.contains("main")) this.lastMain = pref; }
+	},
+	// 화면에 보이는 위치를 기준으로 dir 방향의 가장 가까운 항목을 찾는다
+	spatial(root, dir) {
+		const cur = document.activeElement;
+		const list = this.focusables(root).filter(el => el !== cur);
+		if (!cur || cur === document.body || !root.contains(cur)) return null;
+		const a = cur.getBoundingClientRect();
+		const ac = { x: a.left + a.width / 2, y: a.top + a.height / 2 };
+		let best = null, bs = Infinity;
+		for (const el of list) {
+			const r = el.getBoundingClientRect();
+			if (!r.width && !r.height) continue;
+			let gap, perp;
+			if (dir === "down") { if (r.top < a.bottom - 4) continue; gap = r.top - a.bottom; perp = r.right < a.left ? a.left - r.right : r.left > a.right ? r.left - a.right : 0; }
+			else if (dir === "up") { if (r.bottom > a.top + 4) continue; gap = a.top - r.bottom; perp = r.right < a.left ? a.left - r.right : r.left > a.right ? r.left - a.right : 0; }
+			else if (dir === "right") { if (r.left < a.right - 4) continue; gap = r.left - a.right; perp = r.bottom < a.top ? a.top - r.bottom : r.top > a.bottom ? r.top - a.bottom : 0; }
+			else { if (r.right > a.left + 4) continue; gap = a.left - r.right; perp = r.bottom < a.top ? a.top - r.bottom : r.top > a.bottom ? r.top - a.bottom : 0; }
+			// 좌우 이동은 같은 줄에 있는 것만
+			if ((dir === "left" || dir === "right") && perp > 0) continue;
+			const c = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+			const align = dir === "up" || dir === "down" ? Math.abs(c.x - ac.x) : Math.abs(c.y - ac.y);
+			const score = Math.max(0, gap) + perp * 3 + align * 0.05;
+			if (score < bs) { bs = score; best = el; }
+		}
+		return best;
+	},
+	focusEl(el) {
+		el.focus({ preventScroll: true });
+		el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+		if (this.zone === "main" && el.closest(".main")) this.lastMain = el;
+	},
+	// 위아래: 위치 기준으로 찾고 없으면 순서상 다음 항목
+	step(root, dir) {
+		const cur = document.activeElement;
+		if (!cur || cur === document.body || !root.contains(cur)) { this.focusFirst(root); return true; }
+		const n = this.spatial(root, dir);
+		if (n) { this.focusEl(n); return true; }
+		if (dir === "up" || dir === "down") { this.move(root, dir === "up" ? -1 : 1); return true; }
+		return false;
 	},
 	move(root, d) {
 		const list = this.focusables(root);
 		if (!list.length) return;
 		let i = list.indexOf(document.activeElement);
 		i = i < 0 ? 0 : Math.min(list.length - 1, Math.max(0, i + d));
-		list[i].focus();
-		list[i].scrollIntoView({ block: "nearest", behavior: "smooth" });
+		this.focusEl(list[i]);
 	},
 	scroll(root, d) {
 		const box = root.classList.contains("main") || root.classList.contains("p-body") ? root : $(".p-body", root) || root;
@@ -147,26 +185,33 @@ const App = {
 			if (n && n.dataset.nav !== this.page) this.go(n.dataset.nav, {}, "nav");
 			return true;
 		}
+		const toNav = () => { this.zone = "nav"; ($(".nav .on") || $(".nav button")).focus({ preventScroll: true }); this.updateHints(); };
+		const toMain = () => {
+			this.zone = "main";
+			if (this.lastMain && this.lastMain.isConnected && this.lastMain.offsetParent) this.focusEl(this.lastMain);
+			else this.focusFirst($(".main"));
+			this.updateHints();
+		};
 		switch (a) {
-			case "up": this.move(zoneRoot, -1); return true;
-			case "down": this.move(zoneRoot, 1); return true;
+			case "up": this.step(zoneRoot, "up"); return true;
+			case "down": this.step(zoneRoot, "down"); return true;
 			case "left":
-				if (this.zone === "main") { this.zone = "nav"; const on = $(".nav .on") || $(".nav button"); on.focus(); }
+				if (this.zone === "main" && !this.step(zoneRoot, "left")) toNav();
 				return true;
 			case "right":
-				if (this.zone === "nav") { this.zone = "main"; this.focusFirst($(".main")); }
-				else this.move(zoneRoot, 1);
+				if (this.zone === "nav") toMain();
+				else this.step(zoneRoot, "right");
 				return true;
 			case "a": {
 				const el = document.activeElement;
-				if (el && el.closest(".nav")) { this.zone = "main"; this.go(el.dataset.nav); return true; }
+				if (el && el.closest(".nav")) { if (el.dataset.nav !== this.page) this.go(el.dataset.nav); else toMain(); return true; }
 				if (el && el !== document.body) el.click();
 				return true;
 			}
 			case "b":
 				if (this.zone === "main") {
 					if (this.page === "mock-result") { this.go("mock"); return true; }
-					this.zone = "nav"; ($(".nav .on") || $(".nav button")).focus();
+					toNav();
 				}
 				return true;
 			case "l2": this.scroll($(".main"), -1); return true;
@@ -180,8 +225,8 @@ const App = {
 	playerDefault(a) {
 		const root = $(".player");
 		switch (a) {
-			case "up": case "left": this.move(root, -1); return true;
-			case "down": case "right": this.move(root, 1); return true;
+			case "up": case "down": this.step(root, a); return true;
+			case "left": case "right": if (!this.step(root, a)) this.move(root, a === "left" ? -1 : 1); return true;
 			case "a": { const el = document.activeElement; if (el && el !== document.body) el.click(); return true; }
 			case "b": this.player.exit(); return true;
 			case "l2": this.scroll($(".p-body", root), -1); return true;
@@ -555,9 +600,10 @@ PAGES.settings = () => {
 	</div>
 	<h2>컨트롤러</h2>
 	<div class="card">
-		<div class="field"><div class="row"><span class="pad-dot ${pads.length ? "on" : ""}"></span><div><div class="fl">${pads.length ? esc(pads[0].id.replace(/\(.*?\)/g, "").trim() || "게임패드") : "연결 안 됨"}</div><div class="fs">${pads.length ? (S.pad ? "사용자 배치" : "기본 배치") : "8BitDo Micro · D 모드"}</div></div></div>
+		<div class="field"><div class="row"><span class="pad-dot ${pads.length ? "on" : ""}"></span><div><div class="fl">${pads.length ? esc(pads[0].id.replace(/\(.*?\)/g, "").trim() || "게임패드") : "연결 안 됨"}</div><div class="fs">${pads.length ? (S.pad && S.pad.v === 2 ? "사용자 배치" : "기본 배치") : "8BitDo Micro · D 모드"}</div></div></div>
 		<div class="row"><button class="btn" data-calib data-key="calib">버튼 설정</button><button class="btn ghost" data-padreset data-key="padreset" ${S.pad ? "" : "disabled"}>기본값</button></div></div>
 	</div>
+	${pads.length ? `<div class="card mt"><div class="field"><div class="fl">입력 확인</div><code id="rawview">-</code></div></div>` : ""}
 	<div class="card mt">
 		<div class="map-row" style="font-weight:700;color:var(--sub)"><span>동작</span><span>컨트롤러</span><span>키보드</span></div>
 		${ACTIONS.map(a => `<div class="map-row"><span>${ACTION_NAME[a]}</span><span><span class="glyph" style="display:inline-grid">${PAD_LABEL[a]}</span></span><span><span class="glyph key" style="display:inline-grid">${KEY_LABEL[a]}</span></span></div>`).join("")}
@@ -626,8 +672,8 @@ const Onboarding = {
 		if (adj && (a === "left" || a === "right")) adj._adjust(a === "left" ? -1 : 1, false);
 		else if (adj && (a === "l" || a === "r")) adj._adjust(a === "l" ? -1 : 1, true);
 		else if (adj && a === "a") adj._adjust(1, false, true);
-		else if (a === "up" || a === "left") App.move(el, -1);
-		else if (a === "down" || a === "right") App.move(el, 1);
+		else if (a === "up" || a === "down") App.step(el, a);
+		else if (a === "left" || a === "right") { if (!App.step(el, a)) App.move(el, a === "left" ? -1 : 1); }
 		else if (a === "a") { if (cur && cur !== document.body) cur.click(); }
 		else if (a === "b" && this.step > 0) { this.step--; this.render(); }
 		return true;
