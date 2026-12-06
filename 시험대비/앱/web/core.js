@@ -20,7 +20,8 @@ const blank = () => ({
 	v: 1, onboarded: false,
 	settings: { examDate: addDays(dayKey(), 10), goal: 150, theme: "auto", retention: 0.9 },
 	xp: {},            // 날짜 -> XP
-	lessons: {},       // 단원 -> { pos, diag:{n:bool}, done, skipped }
+	lessons: {},       // 단원 -> { pos, diag:{n:bool}, done, skipped, fast }
+	learnStart: null,  // 단원 학습을 시작한 날
 	blanks: {},        // 빈칸 번호 -> { ok, tries }
 	code: {},          // 코드 빈칸 묶음 -> { due, ivl } 다시 써 볼 날
 	accept: {},        // 사용자가 맞다고 표시한 다른 답
@@ -174,9 +175,9 @@ function dueCards(now = Date.now(), kind = "concept") {
 function newCardQuota(kind = "concept") {
 	const unseen = unlockedCards(kind).filter(id => !S.cards[id]);
 	if (!unseen.length) return [];
-	const left = Math.max(1, daysLeft() - 1);
+	// 단원을 마친 날 바로 꺼낸다. 하루 상한만 둔다
 	const seenToday = Object.entries(S.cards).filter(([id, c]) => ofKind(kind)(id) && c.firstDay === dayKey()).length;
-	const per = Math.max(kind === "code" ? 6 : 15, Math.ceil((unseen.length + seenToday) / left));
+	const per = kind === "code" ? 14 : 60;
 	return unseen.slice(0, Math.max(0, per - seenToday));
 }
 // 오늘 쓸 코드: 복습할 코드 카드 → 다시 쓸 코드 빈칸 → 새 코드 카드
@@ -279,7 +280,9 @@ function flowOf(chId) {
 	const ch = CHMAP[chId], f = [];
 	ch.blanks.forEach((b, i) => f.push({ t: "blank", i, seg: "diag" }));
 	if (ch.blanks.length) f.push({ t: "gate", seg: "diag" });
-	ch.lesson.forEach((s, i) => f.push({ t: "step", i, seg: "lesson" }));
+	// 진단을 대부분 맞힌 단원은 '핵심만': 코드 해설 단계를 건너뛴다(그 코드는 코드 쓰기에서 직접 쓴다)
+	const fast = (S.lessons[chId] || {}).fast;
+	ch.lesson.forEach((s, i) => { if (!(fast && s.code)) f.push({ t: "step", i, seg: "lesson" }); });
 	ch.practice.forEach(id => f.push({ t: "q", id, seg: "practice" }));
 	f.push({ t: "done", seg: "done" });
 	return f;
@@ -307,13 +310,17 @@ function plan() {
 
 	const remain = D.chapters.filter(ch => !(S.lessons[ch.id] || {}).done);
 	if (remain.length) {
-		const learnDays = Math.max(1, left - 2);
-		const quota = remain.reduce((a, ch) => a + ch.minutes, 0) / learnDays;
+		// 개념은 앞의 며칠(최대 3일)에 끝내고, 남은 날은 인출 연습(코드 쓰기, 카드, 킬러, 모의고사)에 쓴다
+		const learnDays = left >= 8 ? 3 : left >= 5 ? 2 : 1;
+		const used = Math.max(0, S.learnStart ? daysBetween(S.learnStart, dayKey()) : 0);
+		const daysFor = Math.max(1, learnDays - used);
+		const quota = remain.reduce((a, ch) => a + ch.minutes, 0) / daysFor;
 		let acc = 0;
 		for (const ch of remain) {
 			const st = chapterStatus(ch.id);
-			tasks.push({ kind: "chapter", ch: ch.id, title: `Chapter ${ch.id} ${ch.title}`, sub: st.started ? `${Math.round(100 * st.pos / st.total)}%` : `${ch.minutes}분`, minutes: ch.minutes });
-			acc += ch.minutes;
+			const m = (S.lessons[ch.id] || {}).fast ? ch.fast : ch.minutes;
+			tasks.push({ kind: "chapter", ch: ch.id, title: `Chapter ${ch.id} ${ch.title}`, sub: st.started ? `${Math.round(100 * st.pos / st.total)}%` : `${m}분`, minutes: m });
+			acc += m;
 			if (acc >= quota - 5) break;
 		}
 	}

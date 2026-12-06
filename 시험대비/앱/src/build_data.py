@@ -113,7 +113,6 @@ def finalize(obj):
 
 # ---------- 단원 ----------
 TITLE = {}
-MINUTES = {"03": 25, "04": 75, "05": 15, "06": 25, "07": 75, "08": 45, "09": 40}
 summary = rd("01").split("\n", 1)[1]
 chap_md = {}
 for part in re.split(r"(?m)^(?=## Chapter \d\d\.)", summary)[1:]:
@@ -133,14 +132,29 @@ def chunks(md):
             continue
         cur.append(line)
     if "".join(cur).strip(): out.append((title, "\n".join(cur)))
-    # '수업 자료 그림'과 '코드' 단계에는 앞 단계 제목을 붙인다
-    res, last = [], "핵심 개념"
+    # '수업 자료 그림'은 앞 개념 단계에 합치고, '코드' 단계는 code로 표시한다(핵심만 학습할 때 건너뜀)
+    res = []
     for t, body in out:
-        if t == "수업 자료 그림": t = last + " · 그림"
-        elif t.startswith("코드: "): t = "코드 · " + t[4:]
-        else: last = t
-        res.append({"title": t, "html": H(body)})
+        if t == "수업 자료 그림" and res and not res[-1].get("code"):
+            res[-1]["md"] += "\n\n" + body
+            continue
+        if t == "수업 자료 그림": t = "그림"
+        st = {"title": t, "md": body}
+        if t.startswith("코드: "): st.update(title="코드 · " + t[4:], code=True)
+        res.append(st)
+    for st in res:
+        md = st.pop("md")
+        st["_i"] = len(re.findall(r"!\[|<img", md))
+        st["_t"] = len(re.sub(r"!\[[^\]]*\]\([^)]*\)|<[^>]+>|[#*`|>-]", "", md).strip())
+        st["html"] = H(md)
     return res
+
+def est_minutes(lesson, blanks, practice):
+    # 읽기 400자/분, 그림 장당 0.3분, 빈칸 칸당 0.7분, 확인 문제 1.5분
+    txt = sum(s["_t"] for s in lesson)
+    img = sum(s["_i"] for s in lesson)
+    nb = sum(len(b["items"]) for b in blanks)
+    return max(10, int(round((txt / 400 + img * 0.3 + nb * 0.7 + len(practice) * 1.5) / 5.0)) * 5)
 
 # ---------- 코드 빈칸 ----------
 blanks_md = rd("04")
@@ -282,10 +296,13 @@ IDS.write_text(json.dumps(reg, ensure_ascii=False, indent=0, sort_keys=True) + "
 # ---------- 묶기 ----------
 CHAPTERS = []
 for k in sorted(TITLE):
-    CHAPTERS.append({"id": k, "title": TITLE[k], "minutes": MINUTES[k],
-                     "lesson": chunks(chap_md[k]), "blanks": BLANKS.get(k, []),
-                     "practice": [q["id"] for q in QUESTIONS if q["set"] == "practice" and q["ch"] == k],
+    ls, bl = chunks(chap_md[k]), BLANKS.get(k, [])
+    pr = [q["id"] for q in QUESTIONS if q["set"] == "practice" and q["ch"] == k]
+    CHAPTERS.append({"id": k, "title": TITLE[k], "minutes": est_minutes(ls, bl, pr),
+                     "fast": est_minutes([s for s in ls if not s.get("code")], bl, pr),
+                     "lesson": ls, "blanks": bl, "practice": pr,
                      "cards": [c["id"] for c in CARDS if c["ch"] == k]})
+    for st in ls: del st["_t"], st["_i"]
 
 # ---------- 킬러 노트(만점 체크리스트) ----------
 guide = (ROOT / "build" / "guide.md").read_text(encoding="utf-8")

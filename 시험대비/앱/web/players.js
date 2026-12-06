@@ -410,7 +410,10 @@ function startChapter(chId, pos) {
 }
 // L/R로 앞뒤 단계를 오간다. 이미 푼 문제는 결과를 그대로 다시 보여 준다.
 class LessonPlayer {
-	constructor(chId) { this.ch = CHMAP[chId]; this.flow = flowOf(chId); this.L = S.lessons[chId]; this.step = null; this.steps = {}; }
+	constructor(chId) {
+		if (!S.learnStart) { S.learnStart = dayKey(); save(); }
+		this.ch = CHMAP[chId]; this.flow = flowOf(chId); this.L = S.lessons[chId]; this.step = null; this.steps = {};
+	}
 	get pos() { return this.L.pos || 0; }
 	set pos(v) { this.L.pos = v; save(); }
 	segName(it) { return { diag: "진단", lesson: "개념", practice: "확인 문제", done: "완료" }[it.seg]; }
@@ -450,14 +453,27 @@ class LessonPlayer {
 			this.step = null;
 			const ns = ch.blanks.flatMap(b => b.items.map(i => i.n));
 			const ok = ns.filter(n => S.blanks[n] && S.blanks[n].ok).length;
-			const all = ok === ns.length;
+			// 진단 결과로 학습 범위를 고른다: 전부 맞힘 → 확인 문제로, 70% 이상 → 핵심만, 그 밖 → 전체
+			const rate = ns.length ? ok / ns.length : 0;
+			const rec = rate === 1 ? "skip" : rate >= 0.7 ? "fast" : "full";
+			const nFull = ch.lesson.length, nFast = ch.lesson.filter(s => !s.code).length;
+			const opts = [["full", `전체 ${nFull}단계`], ...(nFast < nFull ? [["fast", `핵심만 ${nFast}단계`]] : []), ["skip", "확인 문제로"]];
+			const keys = ["x", "y"].values();
+			this.gateKeys = {};
+			const foot = `<div class="grow"></div>` + opts.map(([k, label]) => {
+				const g = k === rec ? "a" : keys.next().value;
+				if (g !== "a") this.gateKeys[g] = k;
+				return `<button class="btn ${k === rec ? "primary" : ""} big" data-gate="${k}" ${k === rec ? "data-autofocus" : ""}>${label}${glyph(g)}</button>`;
+			}).join("");
 			const body = `<div class="done-screen"><div class="kicker">진단 결과</div><div class="score-big">${ok}<small> / ${ns.length}</small></div>
-				<div class="kpis"><div class="kpi"><b>${Math.round(100 * ok / ns.length)}%</b><span>정답률</span></div><div class="kpi"><b>${ch.lesson.length}</b><span>개념 단계</span></div><div class="kpi"><b>${ch.practice.length}</b><span>확인 문제</span></div></div></div>`;
-			const foot = `<div class="grow"></div><button class="btn ${all ? "" : "primary"} big" data-lesson ${all ? "" : "data-autofocus"}>개념 학습${glyph(all ? "x" : "a")}</button><button class="btn ${all ? "primary" : ""} big" data-skip ${all ? "data-autofocus" : ""}>확인 문제로${all ? glyph("a") : glyph("x")}</button>`;
+				<div class="kpis"><div class="kpi"><b>${Math.round(100 * rate)}%</b><span>정답률</span></div><div class="kpi"><b>${nFull}</b><span>개념 단계</span></div><div class="kpi"><b>${ch.practice.length}</b><span>확인 문제</span></div></div></div>`;
 			this.frame(body, foot);
-			$("[data-lesson]").onclick = () => this.next();
-			$("[data-skip]").onclick = () => { this.L.skipped = true; this.go(segStart(ch.id, "practice")); };
-			this.gateAll = all;
+			$$("[data-gate]").forEach(b => b.onclick = () => {
+				const k = b.dataset.gate;
+				this.L.fast = k === "fast"; this.L.skipped = k === "skip"; save();
+				this.flow = flowOf(ch.id); this.steps = Object.fromEntries(Object.entries(this.steps).filter(([p]) => +p <= this.pos));
+				this.go(k === "skip" ? segStart(ch.id, "practice") : this.pos + 1);
+			});
 		} else if (it.t === "step") {
 			this.step = null;
 			const s = ch.lesson[it.i];
@@ -508,7 +524,7 @@ class LessonPlayer {
 		if (a === "r") { this.go(this.pos + 1); return true; }
 		if (a === "start") { this.toc(); return true; }
 		if (it.t === "step" && a === "a" && document.activeElement && document.activeElement.tagName === "IMG") { openLightbox(document.activeElement.src); return true; }
-		if (it.t === "gate" && a === "x") { $(this.gateAll ? "[data-lesson]" : "[data-skip]").click(); return true; }
+		if (it.t === "gate" && this.gateKeys && this.gateKeys[a]) { $(`[data-gate="${this.gateKeys[a]}"]`).click(); return true; }
 		if (it.t === "done" && a === "y") { $("[data-cards]").click(); return true; }
 		if (it.t === "done" && a === "x" && $("[data-code]")) { $("[data-code]").click(); return true; }
 		return false;

@@ -460,7 +460,7 @@ PAGES.path = () => `
 			<div class="unit-no">${ch.id}</div>
 			<div>
 				<div class="row between"><div><div class="unit-title">${esc(ch.title)}</div>
-				<div class="unit-meta"><span class="chip">${ch.minutes}분</span><span class="chip">숙련도 ${m}%</span></div></div>
+				<div class="unit-meta"><span class="chip">${(S.lessons[ch.id] || {}).fast ? ch.fast : ch.minutes}분</span><span class="chip">숙련도 ${m}%</span></div></div>
 				<button class="btn ${cls === "current" ? "primary" : ""}" data-start="${ch.id}" data-key="s${ch.id}">${st.done ? "다시 학습" : st.started ? "이어서" : "시작"}</button></div>
 				<div class="steps">
 					${step("diag", "진단", `빈칸 ${ch.blanks.reduce((a, b) => a + b.items.length, 0)}`, st.diag)}
