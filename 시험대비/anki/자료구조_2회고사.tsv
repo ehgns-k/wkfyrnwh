@@ -1,16 +1,6 @@
 #separator:tab
 #html:true
 #tags column:3
-<div>10만 명 중 한 명의 이름 찾기: 배열에 저장한 경우와 해시테이블에 저장한 경우의 시간 복잡도</div>	<div>배열(앞에서부터 확인): O(n)<br>해시테이블(이름으로 바로 찾음): O(1)<br>데이터는 같아도 자료구조가 다르면 성능이 달라진다.</div>	Ch01
-<div>자료구조를 선택할 때 효율을 비교하는 5가지 연산</div>	<div>검색, 접근, 삽입, 삭제, 메모리 사용</div>	Ch01
-"<pre style=""text-align:left;font-family:Consolas,monospace;font-size:14px"">void change(int a) { a = 20; }
-int a = 10; change(a); printf(&quot;%d&quot;, a);</pre><div>출력과 이유, main의 a를 20으로 바꾸는 방법</div>"	"<div>출력 10. main의 a와 change의 a는 다른 변수이다(값 복사).<br>바꾸려면 주소를 넘긴다:</div><pre style=""text-align:left;font-family:Consolas,monospace;font-size:14px"">void change(int *p) { *p = 20; }
-change(&amp;a);</pre>"	Ch02
-<div>main 함수의 return 0;의 의미와 생략 가능 여부</div>	<div>운영체제에 0(정상 종료)을 반환한다. 생략해도 끝까지 정상 실행되면 컴파일러가 return 0을 수행한 것으로 처리한다.</div>	Ch02
-<div>재귀 함수의 두 요소와 재귀 호출 시 메모리 구조</div>	<div>자기 호출(행동), 탈출 조건(종료, 무한 루프 방지).<br>호출된 함수는 스택에 층층이 쌓였다가 탈출 후 역순으로 복귀한다.</div>	Ch02
-<div>포인터 변수의 크기는 무엇에 따라 정해지는가? 32bit / 64bit에서의 크기</div>	<div>가리키는 자료형이 아니라 주소의 크기. 32bit: 4바이트, 64bit: 8바이트. 어떤 타입의 포인터든 같다.</div>	Ch02
-<div>구조체 멤버 접근: 구조체 변수 s1과 구조체 포인터 p의 경우</div>	<div>s1.age (. 연산자)<br>p-&gt;age (-&gt; 연산자) = (*p).age</div>	Ch02
-<div>int score[5]의 시작 주소가 1000번지일 때 score[4]의 주소</div>	<div>1016번지 (시작 주소 + 4바이트 x 4)</div>	Ch02
 <div>선형 리스트와 순차 자료구조의 차이</div>	<div>선형 리스트: 데이터를 어떤 순서 관계로 구성할 것인가(논리적 순서).<br>순차 자료구조: 그 데이터를 메모리의 연속된 공간에 순서대로 저장하는 방식. 논리적 순서 = 물리적 순서. 대표 구현 수단은 배열.</div>	Ch03
 <div>배열 삽입이 가능한 위치의 조건 (count: 현재 원소 수)</div>	<div>0 &lt;= index &lt;= count<br>index &gt; count이면 중간에 빈 공간이 생겨 순서를 유지할 수 없다.</div>	Ch03
 <div>배열 삭제가 가능한 위치의 조건</div>	<div>0 &lt;= index &lt; count<br>삭제 불가: index &lt; 0 || index &gt;= count</div>	Ch03
