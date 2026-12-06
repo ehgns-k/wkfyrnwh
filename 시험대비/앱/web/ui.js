@@ -53,6 +53,7 @@ const App = {
 		applyTheme();
 		matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
 		Input.init((a, src) => this.onAction(a, src));
+		document.addEventListener("focusin", () => this.updateHints());
 		document.addEventListener("click", e => {
 			const img = e.target.closest(".prose img");
 			if (img) openLightbox(img.src);
@@ -61,9 +62,9 @@ const App = {
 		else this.go("home");
 		setInterval(() => { if (this.page === "home" && !this.player && !this.overlay) this.renderPage(true); }, 60 * 1000);
 	},
-	go(page, params = {}) {
+	go(page, params = {}, zone = "main") {
 		this.page = page; this.params = params;
-		this.zone = "main";
+		this.zone = zone;
 		this.renderShell();
 		this.renderPage();
 	},
@@ -76,7 +77,23 @@ const App = {
 		$(".nav").innerHTML = NAV.map(([id, label, icon]) =>
 			`<button data-nav="${id}" class="${this.page === id || (this.page === "mock-result" && id === "mock") ? "on" : ""}">${ic(icon)}<span>${label}</span>${id === "mistakes" && mc ? `<span class="badge">${mc}</span>` : ""}</button>`).join("");
 		$$(".nav button").forEach(b => b.onclick = () => this.go(b.dataset.nav));
+		if (!$(".hintbar")) { const h = document.createElement("div"); h.className = "hintbar"; document.body.appendChild(h); }
 		$(".side-foot").innerHTML = `<div class="row"><span>연속 학습</span><b>${streak()}일</b></div><div class="row"><span>오늘</span><b>${todayXP()} XP</b></div><div class="row"><span>시험</span><b>${ddayText(daysLeft())}</b></div>`;
+	},
+	updateHints() {
+		const h = $(".hintbar");
+		if (!h) return;
+		const el = document.activeElement;
+		const hide = this.player || this.overlay || Onboarding.active || (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA"));
+		h.hidden = !!hide;
+		if (hide) return;
+		const g = (acts, label) => `<span class="hi">${acts.map(glyph).join("")}<span>${label}</span></span>`;
+		let items;
+		if (this.zone === "nav") items = [g(["up", "down"], "메뉴"), g(["a"], "열기"), g(["select"], "이어서 하기")];
+		else if (el && el._adjust) items = [g(["left", "right"], "변경"), g(["up", "down"], "이동"), g(["b"], "메뉴")];
+		else items = [g(["up", "down"], "이동"), g(["a"], "선택"), g(["b"], "메뉴"), g(["select"], "이어서 하기")];
+		h.innerHTML = items.join("");
+		Input.paintGlyphs(h);
 	},
 	renderPage(keepFocus) {
 		const main = $(".main");
@@ -88,7 +105,7 @@ const App = {
 		this.renderShell();
 		if (keepFocus && prev) { const el = $(`[data-key="${prev}"]`, main); if (el) { el.focus({ preventScroll: true }); return; } }
 		if (this.zone === "main") this.focusFirst(main);
-		else this.focusFirst($(".nav"));
+		else { const on = $(".nav .on") || $(".nav button"); on.focus({ preventScroll: true }); main.scrollTop = 0; }
 	},
 	focusables(root) {
 		return $$('button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), textarea, select, [data-f], [data-adjust]', root)
@@ -124,6 +141,12 @@ const App = {
 			if (a === "a") { adj._adjust(1, false, true); return true; }
 		}
 		const zoneRoot = this.zone === "nav" ? $(".nav") : $(".main");
+		if (this.zone === "nav" && (a === "up" || a === "down")) {
+			const list = $$(".nav button"), i = list.indexOf($(".nav .on"));
+			const n = list[Math.min(list.length - 1, Math.max(0, i + (a === "up" ? -1 : 1)))];
+			if (n && n.dataset.nav !== this.page) this.go(n.dataset.nav, {}, "nav");
+			return true;
+		}
 		switch (a) {
 			case "up": this.move(zoneRoot, -1); return true;
 			case "down": this.move(zoneRoot, 1); return true;

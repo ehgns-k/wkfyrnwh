@@ -492,3 +492,10 @@ input, textarea, button, code, pre { font-variant-ligatures: none; font-feature-
 .choice:focus > div.on { box-shadow: 0 0 0 2px var(--primary); }
 .calib-key { font-size: 72px; font-weight: 840; line-height: 1; color: var(--primary); }
 .calib-dup { color: var(--bad); font-weight: 700; min-height: 24px; }
+
+/* 하단 버튼 안내 줄 */
+.hintbar { position: fixed; right: 22px; bottom: 18px; display: none; gap: 16px; align-items: center; padding: 8px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow, 0 6px 20px rgba(0,0,0,.18)); font-size: 13px; font-weight: 650; color: var(--sub); z-index: 20; }
+.show-glyphs .hintbar:not([hidden]) { display: flex; }
+.hintbar .hi { display: inline-flex; align-items: center; gap: 4px; }
+.hintbar .hi span:last-child { margin-left: 3px; }
+.hintbar .glyph { display: inline-grid !important; }
