@@ -5,14 +5,16 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <LangVersion>latest</LangVersion>
     <PlatformTarget>x64</PlatformTarget>
-    <AssemblyName>자료구조 시험대비</AssemblyName>
-    <RootNamespace>DsStudy</RootNamespace>
+    <!-- 실행 파일 이름. 다른 과목은 dotnet build -p:AppName="과목 시험대비" 로 바꾼다 -->
+    <AppName Condition="'$(AppName)' == ''">자료구조 시험대비</AppName>
+    <AssemblyName>$(AppName)</AssemblyName>
+    <RootNamespace>StudyShell</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <Deterministic>true</Deterministic>
     <DebugType>none</DebugType>
     <PathMap>$(MSBuildProjectDirectory)=.</PathMap>
-    <Product>자료구조 시험대비</Product>
+    <Product>$(AppName)</Product>
     <Company>DH</Company>
     <Version>1.0.0</Version>
   </PropertyGroup>

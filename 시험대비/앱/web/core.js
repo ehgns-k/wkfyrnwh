@@ -2,6 +2,10 @@
 /* 상태 저장, 간격 반복(FSRS), 채점, 학습 계획 */
 
 const D = window.DATA;
+// 과목 설정 (subject/config.py의 META)
+const META = Object.assign({ title: "", sub: "", window: "시험대비", unit: "Chapter", storageKey: "study-v1" }, D.meta || {});
+document.title = META.window;
+const chName = id => `${META.unit} ${id}`;
 const QMAP = Object.fromEntries(D.questions.map(q => [q.id, q]));
 const CMAP = Object.fromEntries(D.cards.map(c => [c.id, c]));
 const CHMAP = Object.fromEntries(D.chapters.map(c => [c.id, c]));
@@ -15,7 +19,7 @@ const daysBetween = (a, b) => Math.round((dayStart(b) - dayStart(a)) / DAY);
 const addDays = (key, n) => dayKey(dayStart(key) + n * DAY + 12 * 3600 * 1000);
 
 /* ---------- 상태 ---------- */
-const KEY = "ds-study-v1";
+const KEY = META.storageKey;
 const blank = () => ({
 	v: 1, onboarded: false,
 	settings: { examDate: addDays(dayKey(), 10), goal: 150, theme: "auto", retention: 0.9 },
@@ -35,7 +39,7 @@ const blank = () => ({
 });
 /* 저장 위치
    1. WebView2 localStorage (앱 데이터 폴더)
-   2. 실행 파일이 쓰는 백업 파일 %LOCALAPPDATA%\DsStudy\backup\state.json
+   2. 실행 파일이 쓰는 백업 파일 %LOCALAPPDATA%\<dataFolder>\backup\state.json
    시작할 때 둘 중 더 최근에 저장된 쪽을 쓴다. 저장소 폴더에는 아무것도 쓰지 않으므로
    git pull로 갱신해도 기록이 유지된다. */
 const host = window.chrome && chrome.webview ? chrome.webview : null;
@@ -250,7 +254,7 @@ const dueMistakes = () => Object.entries(S.q).filter(([id, r]) => QMAP[id] && r.
 /* ---------- 코드 빈칸 복습 일정 ---------- */
 const BLANKSETS = Object.fromEntries(D.chapters.flatMap(ch => ch.blanks.map(b => ["b" + b.items[0].n, Object.assign(b, { ch: ch.id })])));
 const blankSet = key => BLANKSETS[key];
-// 틀리면 다음 날, 전부 맞히면 1 → 3 → 7일 (시험 전날까지)
+// 틀리면 다음 날, 전부 맞히면 1 → 3 → 8일 (2.5배, 최대 14일, 시험 전날까지)
 function recordCode(key, allOk) {
 	const c = S.code[key] || { ivl: 0 };
 	c.ivl = allOk ? (c.ivl ? Math.min(14, Math.round(c.ivl * 2.5)) : 1) : 0;
@@ -319,7 +323,7 @@ function plan() {
 		for (const ch of remain) {
 			const st = chapterStatus(ch.id);
 			const m = (S.lessons[ch.id] || {}).fast ? ch.fast : ch.minutes;
-			tasks.push({ kind: "chapter", ch: ch.id, title: `Chapter ${ch.id} ${ch.title}`, sub: st.started ? `${Math.round(100 * st.pos / st.total)}%` : `${m}분`, minutes: m });
+			tasks.push({ kind: "chapter", ch: ch.id, title: `${chName(ch.id)} ${ch.title}`, sub: st.started ? `${Math.round(100 * st.pos / st.total)}%` : `${m}분`, minutes: m });
 			acc += m;
 			if (acc >= quota - 5) break;
 		}

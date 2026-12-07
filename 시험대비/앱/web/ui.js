@@ -47,7 +47,6 @@ function toast(msg) {
 }
 function fmtDate(key) { const [y, m, d] = key.split("-"); return `${+m}월 ${+d}일`; }
 function ddayText(n) { return n > 0 ? `D-${n}` : n === 0 ? "D-DAY" : `D+${-n}`; }
-function chName(id) { return `Chapter ${id}`; }
 
 /* ---------- 앱 ---------- */
 const App = {
@@ -74,7 +73,7 @@ const App = {
 	renderShell() {
 		const app = $("#app");
 		if (!$(".side", app)) {
-			app.innerHTML = `<aside class="side"><div class="brand"><div class="brand-mark">${ic("book")}</div><div><div class="brand-name">자료구조</div><div class="brand-sub">2회고사</div></div></div><nav class="nav"></nav><div class="side-foot"></div></aside><main class="main"></main>`;
+			app.innerHTML = `<aside class="side"><div class="brand"><div class="brand-mark">${ic("book")}</div><div><div class="brand-name">${esc(META.title)}</div><div class="brand-sub">${esc(META.sub)}</div></div></div><nav class="nav"></nav><div class="side-foot"></div></aside><main class="main"></main>`;
 		}
 		const mc = mistakes().length;
 		if (!$(".nav button")) {

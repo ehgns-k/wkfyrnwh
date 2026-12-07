@@ -6,7 +6,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace DsStudy
+namespace StudyShell
 {
 	// 코드 채점: 이 컴퓨터의 clang 또는 gcc로 테스트 프로그램을 컴파일해 실행한다.
 	static class Judge
@@ -14,7 +14,7 @@ namespace DsStudy
 		public static string Compiler;   // 찾은 컴파일러 경로. 없으면 null
 		public static bool Done;         // 찾기를 마쳤는지
 		static readonly SemaphoreSlim gate = new SemaphoreSlim(2);
-		static readonly string Root = Path.Combine(Path.GetTempPath(), "DsStudy-judge");
+		static readonly string Root = Path.Combine(Path.GetTempPath(), AppConfig.DataFolder + "-judge");
 
 		static IEnumerable<string> Candidates()
 		{

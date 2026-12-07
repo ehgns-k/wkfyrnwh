@@ -6,7 +6,7 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-namespace DsStudy
+namespace StudyShell
 {
 	static class Program
 	{
@@ -22,7 +22,7 @@ namespace DsStudy
 	class MainForm : Form
 	{
 		readonly WebView2 web = new WebView2();
-		readonly string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DsStudy");
+		readonly string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppConfig.DataFolder);
 		string BoundsFile => Path.Combine(dataDir, "window.txt");
 		string BackupDir => Path.Combine(dataDir, "backup");
 		string BackupFile => Path.Combine(BackupDir, "state.json");
@@ -34,7 +34,7 @@ namespace DsStudy
 
 		public MainForm()
 		{
-			Text = "자료구조 시험대비";
+			Text = AppConfig.Title;
 			MinimumSize = new Size(900, 620);
 			StartPosition = FormStartPosition.CenterScreen;
 			Size = new Size(1280, 840);
