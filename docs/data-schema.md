@@ -1,50 +1,38 @@
-# data.js 구조
+# web/data.js 구조
 
-`subject/build.py`가 만드는 `web/data.js`는 `window.DATA = {...};` 한 줄이다. 화면은 이 객체만 읽는다. html로 표시한 값은 빌드할 때 마크다운에서 바꾼 것이다.
+빌드가 `window.DATA = {...};` 한 줄로 쓴다. 화면은 이 객체만 읽는다. 원고 형식이 달라도 `subject/build.py`가 이 구조만 만들면 엔진은 그대로 동작한다.
 
 ```js
-{
-  meta: {
-    title, sub, examLabel,   // 사이드바와 화면에 보이는 과목 이름
-    window,                  // 창 제목
-    unit,                    // 단원 이름 앞말 (Chapter)
-    storageKey, dataFolder   // 학습 기록 저장 위치
-  },
-  chapters: [{
-    id: "03", title,
-    minutes, fast,           // 예상 학습 시간(분): 전체, 핵심만
-    lesson: [{ title, html, code? }],      // code: true면 코드 해설 단계
-    blanks: [{                             // 진단 빈칸 묶음
-      title, code,                         // code 안의 [ n ]이 빈칸
-      items: [{ n, accept: [정답, 다른 표기...], note }],
-      judge?, ctx?                         // 컴파일러 채점 키, 위에 보여 줄 전역 선언
-    }],
-    practice: ["P1", ...],                 // 확인 문제 id
-    cards: ["C1", ...]
-  }],
-  questions: [{
-    id: "P1" | "M1", set: "practice" | "mock", ch, no,
-    kind: "mc" | "ms" | "wr", killer,
-    stem, explain,                         // html
-    options?, answer?,                     // mc: 정답 번호, ms: [정답 번호들] (1부터)
-    parts?: [{ label, type, accept, model, inline? }],   // wr
-    code?, ctx?,                           // 코드 답 칸 문항: ⟦k⟧ 자리에 k번째 칸
-    refs?: [{ name, code }],               // 참고 코드
-    judge?                                 // 컴파일러 채점 키
-  }],
-  cards: [{
-    id: "C1", ch, front, back,             // html
-    kind?: "code", code?, slots?, note?    // 코드 카드: code 안의 ⟦k⟧ 자리에 slots[k]
-  }],
-  mock: { minutes, items: ["M1", ...] },
-  killer: [{ title, items: [html] }],      // 만점 체크리스트
-  judge: { 키: { src, expect, slots } }    // 컴파일러 채점: src의 @slot@ 자리에 답을 넣어 실행한 출력이 expect와 같으면 정답
-}
+window.DATA = {
+  meta: { title, window, storageKey, dataFolder },
+  chapters: [ { id: "03", title: "순차 자료구조와 선형 리스트", items: ["P22", "b1", ...] } ],
+  items: [ 문항, ... ],     // 푸는 순서대로
+  judge: { 키: { src, expect, slots } }
+};
 ```
 
-## 규칙
+## 문항
 
-- 단원 id, 문항 id, 카드 id는 학습 기록의 키다. 한 번 배포한 뒤에는 바꾸지 않는다. 카드 id는 `ids.json`이 지킨다.
-- 문항의 `ch`는 단원 id 중 하나여야 한다. 단원을 마쳐야 그 단원의 카드와 킬러 문항이 열린다.
-- `accept`의 첫 번째 값이 화면에 대표 정답으로 보인다.
-- `killer: true` 문항은 단원을 마친 뒤 '킬러 문항'에 반복해서 나온다. 모의고사 문항은 모의고사를 본 뒤부터 나온다.
+| 항목 | 내용 |
+|---|---|
+| `id` | 학습 기록의 키 |
+| `ch` | 단원 id |
+| `kind` | `mc` 선택형, `ms` 모두 고르기, `wr` 서답형 |
+| `stem` | 본문 (html) |
+| `options`, `answer` | 선택형 보기(html 배열)와 정답 번호(1부터). `ms`의 answer는 번호 배열 |
+| `code` | 빈칸이 있는 코드. `⟦k⟧` 자리에 k번째 칸의 입력 칸이 들어간다 |
+| `ctx` | 코드 위에 흐리게 보여 주는 전역 선언 |
+| `parts` | 답 칸 목록 `{label, type, accept, inline, model}`. `inline`이면 코드 안에, 아니면 코드 아래에 놓인다. `accept[0]`이 대표 정답. `self` 칸은 `model`(html)을 보여 준다 |
+| `explain` | 해설 (html, 없으면 null) |
+| `point` | 확인 뒤 바로 보여 주는 요점 (html) |
+| `page` | 수업 프린트 쪽수 |
+| `judge`, `jslot` | 컴파일러 채점 테스트 키와, 칸 번호 → 테스트 프로그램의 자리 이름 |
+
+## 컴파일러 채점 테스트
+
+`src`의 `@자리@`에 칸의 답을 넣는다. 채점할 칸만 학생 답으로, 나머지는 각 칸의 `accept[0]`으로 채워 실행하고, 출력이 `expect`와 같은지 본다. `slots`는 `src`에 있는 자리 이름 전부다.
+
+## 지켜야 할 것
+
+- 문항 id는 학습 기록의 키다. 한 번 배포한 뒤에는 바꾸지 않는다.
+- 문항의 칸 순서를 바꾸면 '내 답도 맞음' 기록(`문항id:칸번호`)이 다른 칸으로 옮겨 간다.

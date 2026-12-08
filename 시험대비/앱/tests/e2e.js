@@ -9,114 +9,157 @@ const SHOTS = process.argv[2];
 let fails = 0;
 const ok = (cond, name, extra = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${name}${extra ? "  " + extra : ""}`); if (!cond) fails++; };
 
+// 실행 파일 대신: 저장 메시지를 모으고, 컴파일러 채점은 항상 다른 출력을 돌려준다
+const fakeHost = () => {
+	const ls = [];
+	window.__sent = [];
+	window.chrome = { webview: {
+		addEventListener: (t, f) => ls.push(f),
+		postMessage: m => {
+			window.__sent.push(m.split("\n")[0].slice(0, 12));
+			const reply = d => setTimeout(() => ls.forEach(f => f({ data: d })), 30);
+			if (m === "judge-hello") reply({ type: "judge-ready", ok: true, name: "clang" });
+			else if (m.startsWith("judge:")) reply({ type: "judge", id: +m.slice(6, m.indexOf("\n")), stage: "ok", out: "다른 출력" });
+		}
+	} };
+};
+
 (async () => {
 	const b = await chromium.launch();
-	const p = await (await b.newContext({ viewport: { width: 1600, height: 1000 }, colorScheme: "dark" })).newPage();
+	const ctx = await b.newContext({ viewport: { width: 1400, height: 950 }, colorScheme: "dark" });
+	const p = await ctx.newPage();
 	const errs = [];
 	p.on("pageerror", e => errs.push(e.message));
 	p.on("console", m => { if (m.type() === "error") errs.push(m.text()); });
 	const shot = async n => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, n + ".png") }); };
-	const wait = (ms = 150) => p.waitForTimeout(ms);
-	const fresh = async () => { await p.evaluate(() => localStorage.clear()); await p.goto(URL); await wait(300); await p.evaluate(() => Onboarding.finish()); await wait(); };
-	const fillAll = async (sel, vals) => { const els = await p.$$(sel); for (let i = 0; i < els.length; i++) await els[i].fill(vals[i] ?? ""); };
-	const keys = async (...ks) => { for (const k of ks) { await p.keyboard.press(k); await wait(120); } };
+	const wait = (ms = 80) => p.waitForTimeout(ms);
+	const key = async (...ks) => { for (const k of ks) { await p.keyboard.press(k); await wait(); } };
 	const verdict = () => p.$eval(".verdict", e => e.textContent).catch(() => "");
+	const cur = () => p.evaluate(() => view && view.item ? view.item.id : null);
 
-	await p.goto(URL); await wait(300);
+	// 정답을 키보드로 입력한다
+	async function solve(id) {
+		const it = await p.evaluate(id => IMAP[id], id);
+		if (it.kind === "mc") { await key(String(it.answer)); return; }
+		if (it.kind === "ms") { for (const n of it.answer) await key(String(n)); await key("Enter"); return; }
+		const ins = await p.$$("input[data-k]");
+		for (const el of ins) { const k = +(await el.getAttribute("data-k")); await el.fill(it.parts[k].accept[0]); }
+		await key("Enter");
+		while (await p.$("[data-self]")) await key("1");
+	}
+
+	await p.goto(URL); await wait(200);
 	const meta = await p.evaluate(() => META);
 	ok(await p.title() === meta.window, "창 제목", meta.window);
-	await p.evaluate(() => Onboarding.finish()); await wait();
-	ok((await p.textContent(".brand-name")) === meta.title, "사이드바 과목 이름");
+	const total = await p.evaluate(() => D.items.length);
+	ok((await p.textContent(".start")).includes(`새 문항 ${total}`), "처음에는 모두 새 문항");
 	await shot("home");
 
-	// 학습 계획: 처음에는 첫 단원부터, 단원 학습은 앞의 며칠에 몰아서
-	const plan = await p.evaluate(() => plan());
-	ok(plan[0] && plan[0].kind === "chapter", "첫 할 일은 단원", plan.map(t => t.title).join(", "));
-
-	// 단원: 진단 빈칸을 모두 맞히면 '확인 문제로'가 추천된다
-	const ch = await p.evaluate(() => D.chapters.find(c => c.blanks.length).id);
-	await p.evaluate(id => startChapter(id, 0), ch); await wait();
-	const nSets = await p.evaluate(id => CHMAP[id].blanks.length, ch);
-	for (let s = 0; s < nSets; s++) {
-		const acc = await p.evaluate(([id, s]) => CHMAP[id].blanks[s].items.map(i => i.accept[0]), [ch, s]);
-		await fillAll("[data-n]", acc);
-		await p.click("[data-check]"); await wait(250);
-		ok((await verdict()).startsWith(`${acc.length} / ${acc.length}`), `진단 빈칸 ${s + 1}`, await verdict());
-		await p.click("[data-next]"); await wait();
+	// 전체 문항을 정답으로 푼다: Enter로 시작, 10문항씩 계속
+	await key("Enter");
+	let solved = 0, bad = [];
+	for (let guard = 0; guard < total + 10; guard++) {
+		const id = await cur();
+		if (!id) break;
+		if (solved === 0) await shot("item");
+		await solve(id);
+		const v = await verdict();
+		if (v !== "정답") bad.push(id + ":" + v);
+		if (id === "b1") await shot("result");
+		solved++;
+		await key("Enter");
+		if (await p.$("#more")) await key("Enter");
 	}
-	await shot("gate");
-	const rec = await p.evaluate(() => document.activeElement.dataset.gate);
-	ok(rec === "skip", "진단 100% → 확인 문제로", rec);
+	ok(solved === total && !bad.length, "전체 문항 정답 채점", `${solved}/${total} ${bad.join(" ")}`);
+	ok(await p.$(".done"), "마침 화면");
+	const st = await p.evaluate(() => Object.values(S.items));
+	ok(st.length === total && st.every(r => r.box === 1 && r.due > Date.now()), "맞히면 box 1, 다음 복습은 이후");
+	await key("Escape");
+	ok((await p.textContent(".start")).includes("오늘 할 문항 없음"), "다 풀면 오늘 할 문항 없음");
 
-	// 진단 일부만 맞히면 '핵심만'이 추천되고 코드 해설 단계가 빠진다
-	const big = await p.evaluate(() => D.chapters.filter(c => c.lesson.some(s => s.code) && c.lesson.some(s => !s.code)).sort((a, b) => b.lesson.length - a.lesson.length)[0].id);
-	await p.keyboard.press("Escape"); await wait();
-	await p.evaluate(id => {
-		const c = CHMAP[id], ns = c.blanks.flatMap(b => b.items.map(i => i.n));
-		ns.forEach((n, k) => S.blanks[n] = { ok: k % 5 !== 0, tries: 1 });
-		S.lessons[id] = { pos: segStart(id, "diag") + c.blanks.length }; save();
-		App.openPlayer(new LessonPlayer(id));
-	}, big); await wait();
-	const before = await p.evaluate(() => App.player.flow.length);
-	ok(await p.evaluate(() => document.activeElement.dataset.gate) === "fast", "진단 일부 → 핵심만");
-	await p.keyboard.press("Enter"); await wait();
-	const after = await p.evaluate(() => App.player.flow.length);
-	const codeSteps = await p.evaluate(id => CHMAP[id].lesson.filter(s => s.code).length, big);
-	ok(before - after === codeSteps, "핵심만: 코드 해설 단계 제외", `${before} → ${after}`);
-	await p.keyboard.press("Escape"); await wait();
+	// 다음 날: 복습으로 다시 나온다
+	await p.evaluate(() => { for (const r of Object.values(S.items)) r.due -= 864e5 * 2; save(); });
+	await p.reload(); await wait(200);
+	ok((await p.textContent(".start")).includes(`복습 ${total}`), "기한이 지나면 복습", await p.textContent(".start"));
 
-	// 서답형 코드 문항: 정답으로 채우면 정답
-	await fresh();
-	const wr = await p.evaluate(() => D.questions.find(q => q.set === "practice" && q.kind === "wr" && q.parts.every(x => x.type === "code")).id);
-	await p.evaluate(id => startQuiz([id], "t"), wr); await wait();
-	await fillAll("[data-p]", await p.evaluate(id => QMAP[id].parts.map(x => x.accept[0]), wr));
-	await p.click("[data-check]"); await wait(300);
-	ok(await p.evaluate(id => !!(S.q[id] && S.q[id].last), wr), "서답형 코드 문항 정답", wr);
-	await shot("quiz");
-	await p.keyboard.press("Escape"); await wait();
+	// 틀린 문항은 세 문항 뒤에 다시 나오고, 기록은 처음 결과만
+	await p.click('[data-ch="03"]'); await wait();
+	const first = await cur();
+	const fi = await p.evaluate(id => IMAP[id], first);
+	if (fi.kind === "mc") await key(String(fi.answer % fi.options.length + 1));
+	else { const el = await p.$("input[data-k]"); await el.fill("zzz"); await p.click("#check"); await wait(); while (await p.$("[data-self]")) await key("2"); }
+	ok(await verdict() === "오답", "오답 표시", first);
+	ok(await p.$(".point"), "포인트 표시");
+	ok(await p.$eval(".bottom .page, .top .page", e => e.textContent.includes("p.")), "프린트 쪽 표시");
+	await key("Enter");
+	const order = await p.evaluate(() => Ses.ids.slice());
+	ok(order.indexOf(first, 1) === Math.min(4, order.length - 1), "오답 재출제 위치", order.join(","));
+	const rec = await p.evaluate(id => S.items[id], first);
+	ok(rec.box === 0 && rec.miss === 1, "오답은 box 0");
+	for (let i = 1; i < order.length; i++) { const id = await cur(); await solve(id); await key("Enter"); }
+	const rec2 = await p.evaluate(id => S.items[id], first);
+	ok(rec2.box === 0 && rec2.n === rec.n, "다시 푼 결과는 기록하지 않음");
+	ok((await p.textContent(".done")).includes("틀린 문항"), "마침 화면 틀린 문항");
+	await key("Escape");
 
-	// 코드 카드: 빈칸을 정답으로 채우면 전부 정답, 4일 뒤 복습
-	await p.evaluate(() => { const c = D.chapters.find(c => c.cards.some(id => isCode(id))); S.lessons[c.id] = { done: true }; save(); });
-	const item = await p.evaluate(() => codeQueue()[0]);
-	ok(item && item.t === "card", "코드 쓰기 대기열", JSON.stringify(item));
-	await p.evaluate(it => startCodeSession([it]), item); await wait();
-	const slots = await p.evaluate(id => CMAP[id].slots, item.id);
-	await fillAll("[data-n]", slots);
-	await p.click("[data-check]").catch(async () => { await p.keyboard.press("Enter"); }); await wait(300);
-	ok((await verdict()).startsWith(`${slots.length} / ${slots.length}`), "코드 카드 정답", await verdict());
-	await shot("code-card");
-	await p.keyboard.press("Escape"); await p.keyboard.press("Escape"); await wait();
+	// 입력 칸에서 Enter는 다음 빈칸으로, 다 채우면 확인
+	await p.evaluate(() => startSession(["b1"])); await wait();
+	const n1 = await p.$$eval("input[data-k]", a => a.length);
+	await p.keyboard.type("x"); await key("Enter");
+	ok(await p.evaluate(() => document.activeElement.dataset.k) === "1", "Enter: 다음 빈칸");
+	ok(!(await p.$(".result")), "빈칸 남으면 확인하지 않음");
+	for (let i = 1; i < n1; i++) { await p.keyboard.type("x"); await key("Enter"); }
+	ok(await p.$(".result"), "마지막 칸에서 Enter: 확인");
+	await key("Escape");
 
-	// 개념 카드에는 코드 카드가 섞이지 않는다
-	await p.evaluate(() => startCards()); await wait();
-	ok(!(await p.evaluate(() => App.player && App.player.queue.some(id => isCode(id)))), "개념 카드에 코드 카드 없음");
-	await p.keyboard.press("Escape"); await wait();
+	// 같은 뜻의 다른 표기: 식 정리로 맞게 본다
+	await p.evaluate(() => startSession(["b1"])); await wait();
+	const acc = await p.evaluate(() => IMAP.b1.parts.map(x => x.accept[0]));
+	const ins = await p.$$("input[data-k]");
+	for (let i = 0; i < ins.length; i++) await ins[i].fill(acc[i]);
+	const alt = "i + 1 < *count";
+	await ins[2].fill(alt);
+	await key("Enter");
+	ok(await verdict() === "정답", "다른 표기 인정", alt);
+	await key("Escape");
 
-	// 모의고사: 모두 정답이면 만점, 나가면 확인 후 답안 삭제
-	await fresh();
-	await p.evaluate(() => { S.mockSession = { start: Date.now(), answers: {}, cur: 0 }; startMock(); }); await wait();
-	await keys("Escape");
-	ok(!!(await p.$(".sheet")), "모의고사 나가기 확인 창");
-	await keys("Escape");
-	ok(!!(await p.$(".player")) && await p.evaluate(() => !!S.mockSession), "취소하면 계속 풀기");
-	await keys("Escape", "ArrowDown", "Enter"); await wait(250);
-	ok(!(await p.evaluate(() => !!S.mockSession)), "나가면 답안 삭제");
-	await p.evaluate(() => {
-		S.mockSession = { start: Date.now(), answers: {}, cur: 0 }; startMock();
-		for (const id of D.mock.items) {
-			const q = QMAP[id], a = S.mockSession.answers[id] = { vals: [], self: [] };
-			if (q.kind === "mc") a.sel = q.answer; else if (q.kind === "ms") a.ms = q.answer.slice(); else q.parts.forEach((x, i) => a.vals[i] = x.accept[0] || "x");
-		}
-		App.player.submit(true);
-	}); await wait(400);
-	for (let i = 0; i < 30 && await p.$("[data-mark]"); i++) { await p.keyboard.press("Enter"); await wait(80); }
-	const last = await p.evaluate(() => S.mocks[S.mocks.length - 1]);
-	const max = await p.evaluate(() => mockScore({}).max);
-	ok(last && last.pts === max, "모의고사 만점", last && `${last.pts} / ${max}`);
-	await shot("mock-result");
+	// '내 답도 맞음'
+	await p.evaluate(() => startSession(["b1"])); await wait();
+	for (const [i, el] of (await p.$$("input[data-k]")).entries()) await el.fill(i === 0 ? "index >= *count || 0" : acc[i]);
+	await key("Enter");
+	ok(await verdict() === "오답", "다른 답은 오답");
+	await p.click("[data-accept]"); await wait();
+	ok(await verdict() === "정답", "'내 답도 맞음' 뒤 정답");
+	await key("Escape");
 
-	ok(errs.length === 0, "스크립트 오류 없음", errs.join(" | "));
+	// 시험일: 복습 간격이 시험 전날을 넘지 않는다
+	await p.evaluate(() => { S.examDate = addDays(dayKey(), 3); S.items = {}; startSession(["P20"]); }); await wait();
+	await solve("P20");
+	await p.evaluate(() => { S.items.P20 = { box: 2, n: 1, miss: 0 }; }); await key("Enter");
+	const due = await p.evaluate(() => Math.round((S.items.P20.due - dayStart(dayKey())) / 864e5));
+	ok(due === 2, "시험 전날까지만", `${due}일 뒤`);
+
+	// 예전 기록 형식: 시험일만 가져온다
+	await p.evaluate(m => localStorage.setItem(m.storageKey, JSON.stringify({ settings: { examDate: "2030-01-02" }, chapters: {} })), meta);
+	await p.reload(); await wait(200);
+	ok(await p.evaluate(() => S.v === 2 && S.examDate === "2030-01-02" && !Object.keys(S.items).length), "예전 기록 변환");
+
+	// 실행 파일 안: 저장 메시지, 컴파일러 채점
+	const p2 = await ctx.newPage();
+	p2.on("pageerror", e => errs.push(e.message));
+	await p2.addInitScript(fakeHost);
+	await p2.goto(URL); await p2.waitForTimeout(200);
+	await p2.evaluate(() => startSession(["b1"])); await p2.waitForTimeout(80);
+	const acc2 = await p2.evaluate(() => IMAP.b1.parts.map(x => x.accept[0]));
+	for (const [i, el] of (await p2.$$("input[data-k]")).entries()) await el.fill(i === 0 ? "index >= *count || 0" : acc2[i]);
+	await p2.keyboard.press("Enter"); await p2.waitForTimeout(300);
+	ok((await p2.textContent(".fix")).includes("실행 결과 다름"), "컴파일러 채점 결과 표시");
+	ok(!(await p2.$("[data-accept]")), "실행 결과가 다르면 '내 답도 맞음' 없음");
+	await p2.keyboard.press("Enter"); await p2.waitForTimeout(1000);
+	ok(await p2.evaluate(() => __sent.includes("save:{\"v\":2,")), "백업 저장 메시지", await p2.evaluate(() => __sent.join(" ")));
+
+	ok(!errs.length, "스크립트 오류 없음", errs.join(" | "));
 	await b.close();
-	console.log(fails ? `실패 ${fails}` : "모두 통과");
+	console.log(fails ? `${fails}개 실패` : "모두 통과");
 	process.exit(fails ? 1 : 0);
 })();

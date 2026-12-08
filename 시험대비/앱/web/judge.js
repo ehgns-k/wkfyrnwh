@@ -21,14 +21,14 @@ const Judge = {
 			setTimeout(() => { if (this.wait[id]) { delete this.wait[id]; res({ stage: "host" }); } }, 20000);
 		});
 	},
-	// key의 테스트 프로그램에서 slot 칸만 value로 바꿔 실행한다
-	async check(key, slot, value) {
-		const J = D.judge[key], v = String(value || "").trim().replace(/;+$/, "");
+	// 문항 item의 k번째 칸만 value로 바꾼 테스트 프로그램을 실행한다
+	async check(item, k, value) {
+		const key = item.judge, slot = item.jslot[k], J = D.judge[key], v = String(value || "").trim().replace(/;+$/, "");
 		const out = { v: String(value || "").trim(), ok: false };
 		if (!J || !this.ready || !v) return out;
 		const ck = key + "|" + slot + "|" + v;
 		if (this.cache[ck]) return Object.assign({}, this.cache[ck], { v: out.v });
-		const ref = this.refs(key);
+		const ref = this.refs(item);
 		let src = J.src;
 		for (const s of J.slots) src = src.split("@" + s + "@").join(s === slot ? v : ref[s]);
 		const r = await this.run(src);
@@ -49,14 +49,9 @@ const Judge = {
 		this.cache[ck] = res;
 		return Object.assign({ v: out.v }, res);
 	},
-	refs(key) {
+	refs(item) {
 		const r = {};
-		if (key[0] === "b") {
-			const set = BLANKSETS[key];
-			for (const it of set.items) r[String(it.n)] = it.accept[0];
-		} else {
-			QMAP[key].parts.forEach((p, i) => { r["p" + i] = p.accept[0]; });
-		}
+		for (const k in item.jslot) r[item.jslot[k]] = item.parts[k].accept[0];
 		return r;
 	}
 };

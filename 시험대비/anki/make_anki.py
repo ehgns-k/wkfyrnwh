@@ -2,8 +2,8 @@ import csv, html, pathlib, sys, genanki
 
 OUT = sys.argv[1]
 
-# 카드 원본은 앱/subject/cards.py에 있다.
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "앱" / "subject"))
+# 카드 원본은 같은 폴더의 cards.py에 있다.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from cards import C
 
 
