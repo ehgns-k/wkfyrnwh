@@ -184,27 +184,64 @@ typedef struct Node {
     struct Node* next;
 } Node;
 
-Node* mk(int d) { Node* n = (Node*)calloc(1, sizeof(Node)); n->data = d; return n; }
+Node* createNode(int data) { Node* n = (Node*)calloc(1, sizeof(Node)); n->data = data; return n; }
 
-void insertFront(Node** head, Node* newNode) {
-    // 맨 앞 삽입 (리스트가 비어 있지 않을 때)
+void insertFront(Node** head, int data) {
+    Node* newNode = createNode(data);
+    if (*head == NULL) {
+        *head = newNode;
+        return;
+    }
     newNode->next = *head;
     @18@ = newNode;
     *head = newNode;
 }
 
-void insertAfter(Node* curr, Node* newNode) {
-    // curr 뒤에 삽입 (중간)
-    newNode->prev = curr;
-    newNode->next = curr->next;
-    @19@ = newNode;
-    @20@ = newNode;
+void insertAfter(Node* head, int target, int data) {
+    Node* curr = head;
+    while (curr != NULL && curr->data != target) {
+        curr = curr->next;
+    }
+    if (curr == NULL) {
+        printf("%d 값을 가진 노드를 찾지 못했습니다.\n", target);
+        return;
+    }
+    Node* newNode = createNode(data);
+    if (curr->next != NULL) {
+        newNode->prev = curr;
+        newNode->next = curr->next;
+        @19@ = newNode;
+        @20@ = newNode;
+    }
+    else {
+        newNode->prev = curr;
+        newNode->next = curr->next;
+        curr->next = newNode;
+    }
 }
 
-void deleteMiddle(Node* curr) {
-    // 중간 노드 삭제
-    @21@ = curr->next;
-    @22@ = curr->prev;
+void deleteNode(Node** head, int target) {
+    Node* curr = *head;
+    while (@21@) {
+        curr = curr->next;
+    }
+    if (curr == NULL) {
+        printf("%d 값을 가진 노드를 찾지 못했습니다.\n", target);
+        return;
+    }
+    if (curr->prev == NULL) {
+        @22@;
+        if (curr->next != NULL) {
+            curr->next->prev = curr->prev;
+        }
+    }
+    else if (curr->next == NULL) {
+        curr->prev->next = curr->next;
+    }
+    else {
+        curr->prev->next = curr->next;
+        curr->next->prev = curr->prev;
+    }
     free(curr);
 }
 
@@ -217,15 +254,18 @@ static void show(const char* t, Node* head) {
     printf("\n");
 }
 int main(void) {
-    Node* head = mk(20);
-    Node* b = mk(40); head->next = b; b->prev = head;
-    insertFront(&head, mk(10)); show("insertFront(&head, mk(10)) · 앞에 10", head);
-    insertAfter(head->next, mk(30)); show("insertAfter(head->next, mk(30)) · 20 뒤에 30", head);
-    deleteMiddle(head->next->next); show("deleteMiddle(head->next->next) · 30 삭제", head);
+    Node* head = NULL;
+    insertFront(&head, 40); insertFront(&head, 20); insertFront(&head, 10); show("insertFront 40, 20, 10", head);
+    insertAfter(head, 20, 30); show("insertAfter(head, 20, 30)", head);
+    insertAfter(head, 40, 50); show("insertAfter(head, 40, 50)", head);
+    deleteNode(&head, 30); show("deleteNode(&head, 30)", head);
+    deleteNode(&head, 10); show("deleteNode(&head, 10)", head);
+    deleteNode(&head, 99); show("deleteNode(&head, 99)", head);
+    deleteNode(&head, 50); show("deleteNode(&head, 50)", head);
     return 0;
 }
-""", same={18: ["(**head).prev", "newNode->next->prev"], 19: ["newNode->next->prev"], 20: ["newNode->prev->next"]},
-    wrong={19: ["curr->next"], 20: ["curr->next->prev"], 21: ["curr->next->prev"], 22: ["curr->prev->next"]})
+""", same={18: ["(**head).prev", "newNode->next->prev"], 19: ["newNode->next->prev"], 20: ["newNode->prev->next"], 21: ["curr && curr->data != target"]},
+    wrong={19: ["curr->next"], 20: ["curr->next->prev"], 22: ["*head = curr->prev"]})
 
 # ---------- Chapter 05 스택 ----------
 J["b23"] = dict(blanks=[23, 24, 25, 26], src=r"""
@@ -1138,3 +1178,220 @@ int main(void) {
 }
 """, same={1: ["j >= 0 && key < arr[j]", "0 <= j && arr[j] > key"]},
     wrong={1: ["j > 0 && arr[j] > key", "j >= 0 && arr[j] >= key"], 2: ["arr[j] = arr[j + 1]"], 3: ["arr[j] = key"]})
+
+# ---------- 모의고사 3회 ----------
+J["M84"] = dict(parts=[0, 1, 2, 3], src=r"""
+typedef struct Node {
+    int data;
+    struct Node* prev;
+    struct Node* next;
+} Node;
+void insertLast(Node** head, int data) {
+    Node* n = (Node*)calloc(1, sizeof(Node));
+    n->data = data;
+    if (*head == NULL) { *head = n; return; }
+    Node* c = *head;
+    while (c->next) c = c->next;
+    c->next = n; n->prev = c;
+}
+void deleteNode(Node** head, int target) {
+    Node* curr = *head;
+    while (@p0@) {
+        curr = curr->next;
+    }
+    if (curr == NULL) {
+        printf("%d 값을 가진 노드를 찾지 못했습니다.\n", target);
+        return;
+    }
+    if (curr->prev == NULL) {
+        @p1@;
+        if (curr->next != NULL) {
+            curr->next->prev = curr->prev;
+        }
+    }
+    else if (curr->next == NULL) {
+        @p2@;
+    }
+    else {
+        curr->prev->next = curr->next;
+        @p3@;
+    }
+    free(curr);
+}
+static void show(const char* t, Node* head) {
+    printf("%s: 앞으로", t);
+    Node* c = head; Node* last = NULL;
+    for (int k = 0; c && k < 8; k++) { printf(" %d", c->data); last = c; c = c->next; }
+    printf(", 뒤로");
+    for (int k = 0; last && k < 8; k++) { printf(" %d", last->data); last = last->prev; }
+    printf(", head->prev %s\n", head && head->prev ? "NULL 아님" : "NULL");
+}
+int main(void) {
+    Node* head = NULL;
+    for (int i = 1; i <= 5; i++) insertLast(&head, i * 10);
+    deleteNode(&head, 30); show("deleteNode(30)", head);
+    deleteNode(&head, 50); show("deleteNode(50)", head);
+    deleteNode(&head, 10); show("deleteNode(10)", head);
+    deleteNode(&head, 99); show("deleteNode(99)", head);
+    deleteNode(&head, 20); show("deleteNode(20)", head);
+    deleteNode(&head, 40); show("deleteNode(40)", head);
+    return 0;
+}
+""", same={0: ["curr && curr->data != target"]},
+    wrong={1: ["*head = curr->prev"], 3: ["curr->next->prev = curr->next"]})
+
+J["M85"] = dict(parts=[0, 1, 2, 3, 4], src=r"""
+typedef struct Node {
+    int data;
+    struct Node* next;
+} Node;
+void insertFront(Node** head, int data) {
+    Node* n = (Node*)calloc(1, sizeof(Node));
+    n->data = data; n->next = *head; *head = n;
+}
+void deleteNode(Node** head, int target) {
+    struct Node* prev = NULL;
+    struct Node* curr = *head;
+    while (curr != NULL) {
+        if (curr->data == target) {
+            if (@p0@) {
+                @p1@;
+            }
+            else {
+                @p2@;
+            }
+            free(curr);
+            return;
+        }
+        @p3@;
+        @p4@;
+    }
+    printf("%d 값을 가진 노드를 찾지 못했습니다.\n", target);
+}
+static void show(const char* t, Node* head) {
+    printf("%s:", t);
+    for (int k = 0; head && k < 8; k++) { printf(" %d", head->data); head = head->next; }
+    printf("\n");
+}
+int main(void) {
+    Node* head = NULL;
+    for (int i = 1; i <= 5; i++) insertFront(&head, i);
+    deleteNode(&head, 5); show("deleteNode(5)", head);
+    deleteNode(&head, 3); show("deleteNode(3)", head);
+    deleteNode(&head, 1); show("deleteNode(1)", head);
+    deleteNode(&head, 9); show("deleteNode(9)", head);
+    deleteNode(&head, 4); show("deleteNode(4)", head);
+    return 0;
+}
+""", same={0: ["NULL == prev"]},
+    wrong={1: ["*head = prev"], 3: ["prev = curr->next"]})
+
+J["M87"] = dict(parts=[0, 1, 2, 3, 4], src=r"""
+#define MAX 5
+int queue[MAX];
+int front = 0, rear = 0;
+int isEmpty() {
+    return @p0@;
+}
+int isFull() {
+    return @p1@;
+}
+void enqueue(int data) {
+    if (isFull()) {
+        printf("큐가 가득 찼습니다.\n");
+        return;
+    }
+    @p2@;
+    queue[rear] = data;
+}
+int dequeue() {
+    if (isEmpty()) {
+        printf("큐가 비어 있습니다.\n");
+        return -1;
+    }
+    @p3@;
+    return @p4@;
+}
+void print() {
+    int i = front;
+    while (i != rear) {
+        i = (i + 1) % MAX;
+        printf("%d ", queue[i]);
+    }
+    printf("\n");
+}
+int main(void) {
+    for (int i = 1; i <= 5; i++) enqueue(i);
+    printf("dequeue %d\n", dequeue());
+    printf("dequeue %d\n", dequeue());
+    enqueue(6); enqueue(7);
+    print();
+    printf("front %d, rear %d\n", front, rear);
+    for (int i = 0; i < 5; i++) printf("dequeue %d\n", dequeue());
+    enqueue(8); print();
+    return 0;
+}
+""", same={0: ["rear == front"], 1: ["front == (rear + 1) % MAX"]},
+    wrong={1: ["rear + 1 == front"], 2: ["rear = rear + 1"], 3: ["front = front + 1"]})
+
+J["M89"] = dict(parts=[0, 1, 2, 3], src=r"""
+typedef struct Node {
+    char data;
+    struct Node* left;
+    struct Node* right;
+} Node;
+Node* mk(char d, Node* l, Node* r) { Node* n = (Node*)malloc(sizeof(Node)); n->data = d; n->left = l; n->right = r; return n; }
+void levelorder(Node* root) {
+    Node* queue[100];
+    int front = 0, rear = 0;
+    if (root == NULL) return;
+    @p0@;
+    while (@p1@) {
+        Node* curr = @p2@;
+        printf("%c ", curr->data);
+        if (curr->left != NULL) {
+            @p3@;
+        }
+        if (curr->right != NULL) {
+            queue[rear++] = curr->right;
+        }
+    }
+}
+int main(void) {
+    Node* t = mk('A', mk('B', mk('D', 0, 0), mk('E', mk('G', 0, 0), 0)), mk('C', 0, mk('F', 0, 0)));
+    printf("트리 1: "); levelorder(t); printf("\n");
+    Node* u = mk('P', 0, mk('Q', mk('R', 0, 0), mk('S', 0, mk('T', 0, 0))));
+    printf("트리 2: "); levelorder(u); printf("\n");
+    printf("트리 3: "); levelorder(mk('X', 0, 0)); printf("\n");
+    return 0;
+}
+""", same={1: ["rear > front", "front != rear"]},
+    wrong={3: ["queue[rear++] = curr->right"]})
+
+J["M91"] = dict(parts=[0, 1, 2], src=r"""
+int swaps;
+void bubble(int arr[], int n) {
+    swaps = 0;
+    for (int i = 0; i < @p0@; i++) {
+        for (int j = 0; j < @p1@; j++) {
+            if (@p2@) {
+                int temp = arr[j];
+                arr[j] = arr[j + 1];
+                arr[j + 1] = temp;
+                swaps++;
+            }
+        }
+    }
+}
+static void show(const char* t, int arr[], int n) { printf("%s:", t); for (int k = 0; k < n; k++) printf(" %d", arr[k]); printf(", 교환 %d번\n", swaps); }
+int main(void) {
+    // 배열 바로 뒤에 작은 값을 두어 arr[n]을 읽으면 결과가 달라지게 한다
+    struct { int a[5]; int guard; } A = {{4, 6, 2, 5, 1}, -1000}, B = {{5, 4, 3, 2, 1}, -1000}, C = {{1, 2, 3, 4, 5}, -1000}, E = {{2, 1, 2, 1, 0}, -1000};
+    bubble(A.a, 5); show("bubble({4, 6, 2, 5, 1})", A.a, 5);
+    bubble(B.a, 5); show("bubble({5, 4, 3, 2, 1})", B.a, 5);
+    bubble(C.a, 5); show("bubble({1, 2, 3, 4, 5})", C.a, 5);
+    bubble(E.a, 4); show("bubble({2, 1, 2, 1})", E.a, 4);
+    return 0;
+}
+""", same={1: ["n - (i + 1)"]},
+    wrong={1: ["n - i"], 2: ["arr[j] >= arr[j + 1]", "arr[j] < arr[j + 1]"]})

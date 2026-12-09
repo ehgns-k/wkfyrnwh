@@ -9,12 +9,12 @@ from config import APP, MANUSCRIPT, CLASS_CODE, META, CODE_LANG, CHAPTERS
 from studykit import blanks, questions, csource, judgekit, output
 from studykit.markdown import Html
 from mock import MOCK
-import mock2  # 모의고사 2회 문항을 MOCK 뒤에 붙인다
+import mock2, mock3  # 모의고사 2, 3회 문항을 MOCK 뒤에 붙인다
 from practice import CH, MC, KILLER, PARTS, STEM, BLANK_ALT
 from refs import REWORD, CTX, CODE, REFS
 from judge_tests import J, HEAD
 from items import ITEMS
-from mock_sets import SETS, MINUTES, POINTS, BLUEPRINT
+from mock_sets import SETS, MINUTES, POINTS, BLUEPRINT, points
 
 H = Html()
 src = csource.CSource(CLASS_CODE)
@@ -55,7 +55,7 @@ QMAP = {q["id"]: q for q in QB.items}
 # ---------- 코드 빈칸 묶음 (원고 04) ----------
 BLANKS = blanks.parse_blanks(rd("04"), BLANK_ALT, CODE_LANG)
 BMAP = {blanks.blank_key(b): dict(b, ch=ch) for ch, sets in BLANKS.items() for b in sets}
-CIRCLED = "①②③④⑤⑥⑦⑧⑨"
+CIRCLED = ["(%s)" % c for c in "가나다라마바사아자차카"]   # 빈칸 이름
 
 def blank_item(key, sel):
     b = BMAP[key]
@@ -116,6 +116,7 @@ for st in SETS:
         got = (sum(q["ch"] == ch and q["kind"] != "wr" for q in qs), sum(q["ch"] == ch and q["kind"] == "wr" for q in qs))
         assert got == (m, w), (st["title"], ch, got)
     st["ids"] = [q["id"] for q in sorted(qs, key=lambda q: (q["kind"] == "wr", q["ch"], q["no"]))]
+    st["pts"] = points([(q["id"], "wr" if q["kind"] == "wr" else "mc", q["killer"], len(q.get("parts") or [])) for q in qs])
     for i in st["ids"]:
         if i not in HAVE:
             ITEMLIST.append(question_item(i, {})); HAVE.add(i)
@@ -129,7 +130,7 @@ data = H.finalize({
     "chapters": [{"id": k, "title": t, "items": [i["id"] for i in ITEMLIST if i["ch"] == k and i["id"] in DRILL]} for k, t in CHAPTERS.items()],
     "items": ITEMLIST,
     "drill": DRILL,
-    "mock": {"sets": SETS, "minutes": MINUTES, "points": POINTS},
+    "mock": {"sets": SETS, "minutes": MINUTES},
     "judge": judgekit.for_app(JU, HEAD, EXPECT)})
 output.write(APP, data, META)
 output.summary(data)

@@ -53,7 +53,7 @@ const Mock = {
 		const nav = X.ids.map((q, i) => `<button class="${i === X.pos ? "cur" : ""} ${this.answered(q) ? "on" : ""}" data-go="${i}" tabindex="-1">${i + 1}</button>`).join("");
 		app().innerHTML = `
 		<div class="top"><span>${esc(X.set.title)}</span><span>Chapter ${it.ch} ${esc(CHMAP[it.ch].title)}</span>
-			<span class="grow"></span><span>${it.kind === "wr" ? "서답형" : "선택형"} ${D.mock.points[it.kind === "wr" ? "wr" : "mc"]}점</span>
+			<span class="grow"></span><span>${it.kind === "wr" ? "단답형" : "선택형"} ${X.set.pts[id]}점</span>
 			<span id="clock" class="clock">${this.clock(this.left())}</span>
 			<button class="btn sm" id="quit">나가기<kbd>Esc</kbd></button></div>
 		<div class="mnav">${nav}</div>
@@ -71,7 +71,7 @@ const Mock = {
 		$("#submit").onclick = () => this.askSubmit();
 		$$("[data-go]").forEach(b => b.onclick = () => this.go(+b.dataset.go));
 		$$("[data-o]").forEach(b => b.onclick = () => this.pick(+b.dataset.o));
-		$$("input[data-k]").forEach(el => el.oninput = () => { if (el.closest(".codefill")) el.style.width = Math.max(6, el.value.length + 2) + "ch"; });
+		$$("input[data-k]").forEach(el => el.oninput = () => { if (el.closest(".codefill")) el.style.width = Math.max(BW, el.value.length + 2) + "ch"; });
 		$$("[data-k]").forEach(el => el.addEventListener("blur", () => { this.keep(); this.navMark(); }));
 		const first = $$("[data-k]").find(el => !el.value) || $("[data-k]");
 		(first || $(".opt.sel") || $("[data-o]") || $("#nextq")).focus();
@@ -95,7 +95,7 @@ const Mock = {
 		const field = (k, inline) => {
 			const p = it.parts[k], val = a.vals[k] || "", r = review ? g.res[k] : undefined;
 			const cls = r === true ? "right" : r === false ? "wrong" : r === "wait" ? "wait" : "";
-			const w = inline ? `style="width:${Math.max(6, Math.max((p.accept[0] || "").length, val.length) + 2)}ch"` : "";
+			const w = inline ? `style="width:${Math.max(BW, val.length + 2)}ch"` : "";
 			return `<input data-k="${k}" class="${cls}" ${w} value="${esc(val)}" autocomplete="off" spellcheck="false" ${review ? "readonly tabindex=-1" : ""}>`;
 		};
 		const code = it.code ? `<div class="codefill">${it.ctx ? `<div class="ctx">${esc(it.ctx)}</div>` : ""}${esc(it.code).replace(/⟦(\d+)⟧/g, (_, k) => `<span class="bn">${it.parts[+k].label}</span>${field(+k, true)}`)}</div>` : "";
@@ -162,7 +162,7 @@ const Mock = {
 	},
 	// 문항 점수. null = 아직 채점 중이거나 자가 채점 남음
 	score(id) {
-		const X = this.X, it = IMAP[id], a = X.ans[id], full = D.mock.points[it.kind === "wr" ? "wr" : "mc"];
+		const X = this.X, it = IMAP[id], a = X.ans[id], full = X.set.pts[id];
 		if (it.kind === "mc") return a.sel === it.answer ? full : 0;
 		if (it.kind === "ms") return a.ms.join() === it.answer.slice().sort().join() ? full : 0;
 		const res = X.g[id].res;
@@ -175,7 +175,7 @@ const Mock = {
 	settle() {
 		const X = this.X;
 		for (const id of X.ids) {
-			const sc = this.score(id), full = D.mock.points[IMAP[id].kind === "wr" ? "wr" : "mc"];
+			const sc = this.score(id), full = X.set.pts[id];
 			if (sc === null || X.recorded[id]) continue;
 			X.recorded[id] = true;
 			if (sc < full) record(id, false);
@@ -197,9 +197,9 @@ const Mock = {
 		view = { name: "mres", mock: true };
 		const pend = this.pending();
 		const rows = X.ids.map((id, i) => {
-			const it = IMAP[id], sc = this.score(id), full = D.mock.points[it.kind === "wr" ? "wr" : "mc"];
+			const it = IMAP[id], sc = this.score(id), full = X.set.pts[id];
 			const st = sc === null ? (X.g[id].res.some(r => r === "wait") ? "채점 중" : "자가 채점") : sc === full ? "정답" : sc > 0 ? "부분" : "오답";
-			return `<button class="mrow" data-rev="${i}"><span>${i + 1}</span><span>Chapter ${it.ch}</span><span>${it.kind === "wr" ? "서답형" : "선택형"}</span>
+			return `<button class="mrow" data-rev="${i}"><span>${i + 1}</span><span>Chapter ${it.ch}</span><span>${it.kind === "wr" ? "단답형" : "선택형"}</span>
 				<span class="st ${st === "정답" ? "ok" : st === "오답" || st === "부분" ? "bad" : ""}">${st}</span><span class="v">${sc === null ? "" : sc} / ${full}</span></button>`;
 		}).join("");
 		app().innerHTML = `
@@ -217,7 +217,7 @@ const Mock = {
 		X.pos = pos;
 		const id = X.ids[pos], it = IMAP[id], a = X.ans[id], g = X.g[id];
 		view = { name: "mrev", mock: true };
-		const sc = this.score(id), full = D.mock.points[it.kind === "wr" ? "wr" : "mc"];
+		const sc = this.score(id), full = X.set.pts[id];
 		const fixes = (it.parts || []).map((p, k) => [p, k]).filter(([p, k]) => p.type !== "self" && g.res[k] === false).map(([p, k]) => {
 			const user = (a.vals[k] || "").trim(), why = whyHtml(g.jr[k]);
 			return `<div class="fix"><b>${p.label}</b><div class="grow"><code>${esc(p.accept[0])}</code>${user ? `<span class="mine">입력 <code>${esc(user)}</code></span>` : ""}${why ? `<div class="why">${why}</div>` : ""}</div></div>`;

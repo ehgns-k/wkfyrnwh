@@ -106,7 +106,7 @@ kbd { font: 12px var(--code-font); color: var(--muted); border: 1px solid var(--
 	font: inherit; line-height: 1.4; padding: 0 5px; outline: none;
 }
 .codefill input:focus { border-color: var(--primary); }
-.codefill .bn { color: #7c8aa8; font-size: 11px; margin-right: 3px; }
+.codefill .bn { color: #aeb8cc; margin-right: 4px; }
 input.right { border-color: var(--ok) !important; background: #1d3428 !important; }
 input.wrong { border-color: var(--bad) !important; background: #3a2125 !important; }
 input.wait { border-color: var(--warn) !important; }

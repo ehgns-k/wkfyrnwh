@@ -8,7 +8,7 @@ window.DATA = {
   chapters: [ { id: "03", title: "순차 자료구조와 선형 리스트", items: ["P22", "b1", ...] } ],
   items: [ 문항, ... ],     // 핵심 문항(푸는 순서대로) 다음에 모의고사에만 있는 문항
   drill: ["P22", "b1", ...],   // 핵심 문항 id. 연습은 이 문항과, 기록이 생긴 모의고사 문항을 푼다
-  mock: { sets: [ { title: "1회", ids: [30개] } ], minutes: 50, points: { mc: 3, wr: 4 } },
+  mock: { sets: [ { title: "1회", ids: [30개], pts: { 문항 id: 배점 } } ], minutes: 50 },   // 배점 합 100, 0.1점 단위
   judge: { 키: { src, expect, slots } }
 };
 ```

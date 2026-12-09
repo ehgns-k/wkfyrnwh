@@ -351,20 +351,20 @@ deleteArray(list, &count, 3);
     P("count", "num", ["3"])],
    "삽입 4번 뒤 `10 20 30 40 0`(`count = 4`). 0번 삭제는 앞으로 당기고 count만 줄이므로 `20 30 40 40 0`(`count = 3`). 50은 `index = 5 > count`라서 거부된다. 60을 1번에 넣으면 뒤에서부터 옮겨 `20 60 30 40 0`(`count = 4`). 3번 삭제는 마지막 원소라 옮길 것이 없고 count만 3이 된다. 메모리의 40은 그대로 남는다.", killer=True, refs=["insertArray", "deleteArray"])
 
-wr("04", """다음은 단순 연결 리스트의 특정 데이터 뒤 삽입 함수이다. 빈칸 ⓐ ~ ⓔ를 채우고, main의 출력 결과를 쓰시오.
+wr("04", """다음은 단순 연결 리스트의 특정 데이터 뒤 삽입 함수이다. 빈칸 (가) ~ (마)를 채우고, main의 출력 결과를 쓰시오.
 
 ```c
 void insertAfterValue(struct Node *head, int target, int newData) {
 	Node* curr = head;
-	while ( ⓐ ) {
-		if ( ⓑ ) {
+	while ( (가) ) {
+		if ( (나) ) {
 			struct Node *newNode = malloc(sizeof(struct Node));
 			newNode->data = newData;
-			 ⓒ ;
-			 ⓓ ;
+			 (다) ;
+			 (라) ;
 			return;
 		}
-		 ⓔ ;
+		 (마) ;
 	}
 	printf("%d 값을 가진 노드를 찾지 못했습니다.\\n", target);
 }
@@ -379,15 +379,15 @@ int main() {
 	printList(head);
 }
 ```""",
-   [P("ⓐ", "code", ["curr != NULL"]),
-    P("ⓑ", "code", ["curr->data == target"]),
-    P("ⓒ", "code", ["newNode->next = curr->next"]),
-    P("ⓓ", "code", ["curr->next = newNode"]),
-    P("ⓔ", "code", ["curr = curr->next"]),
+   [P("(가)", "code", ["curr != NULL"]),
+    P("(나)", "code", ["curr->data == target"]),
+    P("(다)", "code", ["newNode->next = curr->next"]),
+    P("(라)", "code", ["curr->next = newNode"]),
+    P("(마)", "code", ["curr = curr->next"]),
     P("출력", "seq", ["1 3 5 15 20"])],
-   "ⓒ, ⓓ는 순서가 중요하다. ⓓ를 먼저 하면 curr 뒤 노드의 주소를 잃는다. 실행: 5 → 5 15 → 1 5 15 → 1 5 15 20 → 1 3 5 15 20.", refs=["단순.insertFront", "단순.printList"])
+   "(다), (라)는 순서가 중요하다. (라)를 먼저 하면 curr 뒤 노드의 주소를 잃는다. 실행: 5 → 5 15 → 1 5 15 → 1 5 15 20 → 1 3 5 15 20.", refs=["단순.insertFront", "단순.printList"])
 
-wr("04", """다음은 head를 사용하는 원형 연결 리스트의 맨 앞 삽입 함수이다. 빈칸 ⓐ ~ ⓓ를 채우고, main을 실행한 뒤 물음에 답하시오.
+wr("04", """다음은 head를 사용하는 원형 연결 리스트의 맨 앞 삽입 함수이다. 빈칸 (가) ~ (라)를 채우고, main을 실행한 뒤 물음에 답하시오.
 
 ```c
 void insertFront(Node** head, int data) {
@@ -399,12 +399,12 @@ void insertFront(Node** head, int data) {
 		return;
 	}
 	Node *curr = *head;
-	while ( ⓐ ) {
+	while ( (가) ) {
 		curr = curr->next;
 	}
-	 ⓑ ;
-	 ⓒ ;
-	 ⓓ ;
+	 (나) ;
+	 (다) ;
+	 (라) ;
 }
 
 int main() {
@@ -416,39 +416,39 @@ int main() {
 	printf("%d", head->next->next->next->data);
 }
 ```""",
-   [P("ⓐ", "code", ["curr->next != *head"]),
-    P("ⓑ", "code", ["newNode->next = *head"]),
-    P("ⓒ", "code", ["curr->next = newNode"]),
-    P("ⓓ", "code", ["*head = newNode"]),
+   [P("(가)", "code", ["curr->next != *head"]),
+    P("(나)", "code", ["newNode->next = *head"]),
+    P("(다)", "code", ["curr->next = newNode"]),
+    P("(라)", "code", ["*head = newNode"]),
     P("printList 출력", "seq", ["30 20 10"]),
     P("마지막 printf 출력", "num", ["30"]),
     P("세 번째 insertFront에서 while 본문이 실행되는 횟수", "num", ["1"])],
-   "head만 있으면 마지막 노드의 next도 새 노드로 바꿔야 하므로 마지막 노드를 찾는 반복이 필요하다(tail을 쓰면 이 반복이 없다). ⓓ는 마지막에 해야 한다. 먼저 하면 ⓑ, ⓒ에서 `*head`가 새 노드가 되어 연결이 틀어진다. 세 번째 호출 때 리스트는 `20 10`이라 curr가 20에서 10으로 한 번 이동한다. 원형이므로 head에서 next를 세 번 가면 다시 30이다.", killer=True, refs=["원형.printList"])
+   "head만 있으면 마지막 노드의 next도 새 노드로 바꿔야 하므로 마지막 노드를 찾는 반복이 필요하다(tail을 쓰면 이 반복이 없다). (라)는 마지막에 해야 한다. 먼저 하면 (나), (다)에서 `*head`가 새 노드가 되어 연결이 틀어진다. 세 번째 호출 때 리스트는 `20 10`이라 curr가 20에서 10으로 한 번 이동한다. 원형이므로 head에서 next를 세 번 가면 다시 30이다.", killer=True, refs=["원형.printList"])
 
-wr("04", """다음은 머리·꼬리 더미 노드를 사용하는 이중 연결 리스트의 삽입과 삭제 함수이다. 빈칸 ⓐ ~ ⓕ를 채우시오.
+wr("04", """다음은 머리·꼬리 더미 노드를 사용하는 이중 연결 리스트의 삽입과 삭제 함수이다. 빈칸 (가) ~ (바)를 채우시오.
 
 ```c
 void insertAfter(Node* curr, int data) {
 	Node* newNode = createNode(data);
-	newNode->prev = ⓐ ;
-	newNode->next = ⓑ ;
-	 ⓒ = newNode;
-	 ⓓ = newNode;
+	newNode->prev = (가) ;
+	newNode->next = (나) ;
+	 (다) = newNode;
+	 (라) = newNode;
 }
 
 void deleteNode(Node* curr) {
-	 ⓔ = curr->next;
-	 ⓕ = curr->prev;
+	 (마) = curr->next;
+	 (바) = curr->prev;
 	free(curr);
 }
 ```""",
-   [P("ⓐ", "code", ["curr"]),
-    P("ⓑ", "code", ["curr->next"]),
-    P("ⓒ", "code", ["curr->next->prev"]),
-    P("ⓓ", "code", ["curr->next"]),
-    P("ⓔ", "code", ["curr->prev->next"]),
-    P("ⓕ", "code", ["curr->next->prev"])],
-   "더미 노드가 있으므로 curr의 앞뒤에 항상 노드가 있어 NULL 검사가 없다. ⓒ(`curr->next->prev`)는 ⓓ(`curr->next`)보다 먼저 바꿔야 한다. ⓓ를 먼저 하면 `curr->next`가 newNode가 되어 `newNode->prev = newNode`가 된다. ⓔ, ⓕ는 서로 순서를 바꿔도 된다.", killer=True)
+   [P("(가)", "code", ["curr"]),
+    P("(나)", "code", ["curr->next"]),
+    P("(다)", "code", ["curr->next->prev"]),
+    P("(라)", "code", ["curr->next"]),
+    P("(마)", "code", ["curr->prev->next"]),
+    P("(바)", "code", ["curr->next->prev"])],
+   "더미 노드가 있으므로 curr의 앞뒤에 항상 노드가 있어 NULL 검사가 없다. (다)(`curr->next->prev`)는 (라)(`curr->next`)보다 먼저 바꿔야 한다. (라)를 먼저 하면 `curr->next`가 newNode가 되어 `newNode->prev = newNode`가 된다. (마), (바)는 서로 순서를 바꿔도 된다.", killer=True)
 
 wr("06", """수업의 원형 큐(`MAX = 4`, `front = rear = 0`으로 시작)에서 다음을 차례로 실행하였다.
 
@@ -466,36 +466,36 @@ print();
     P("print 출력", "seq", ["3 5 6"])],
    "첫 dequeue는 비어 있어 메시지 후 -1을 반환한다. 한 칸을 비워 두므로 3개(1, 2, 3)가 들어가면 포화, 4는 거부된다(`rear = 3`). 두 번 꺼내면 1, 2(`front = 2`). 5는 인덱스 0, 6은 인덱스 1에 저장되고(`rear = 1`), 7은 `(1 + 1) % 4 == front`라서 거부된다.", killer=True, refs=QUEUE + ["원형큐.print"])
 
-wr("07", """다음은 이진 탐색 트리의 삽입 함수와 main이다. 빈칸 ⓐ ~ ⓔ를 채우고, main 실행 뒤 중위 순회 결과를 쓰시오.
+wr("07", """다음은 이진 탐색 트리의 삽입 함수와 main이다. 빈칸 (가) ~ (마)를 채우고, main 실행 뒤 중위 순회 결과를 쓰시오.
 
 ```c
 Node* insertNode(Node* root, int data) {
-	if ( ⓐ ) {
-		return ⓑ ;
+	if ( (가) ) {
+		return (나) ;
 	}
 	if (data < root->data) {
-		 ⓒ ;
+		 (다) ;
 	}
 	else if (data > root->data) {
 		root->right = insertNode(root->right, data);
 	}
-	return ⓓ ;
+	return (라) ;
 }
 
 int main() {
 	Node* root = NULL;
 	int v[5] = {50, 30, 70, 30, 60};
 	for (int i = 0; i < 5; i++) {
-		 ⓔ insertNode(root, v[i]);
+		 (마) insertNode(root, v[i]);
 	}
 	inorder(root);
 }
 ```""",
-   [P("ⓐ", "code", ["root == NULL", "!root"]),
-    P("ⓑ", "code", ["createNode(data)"]),
-    P("ⓒ", "code", ["root->left = insertNode(root->left, data)"]),
-    P("ⓓ", "code", ["root"]),
-    P("ⓔ", "code", ["root ="]),
+   [P("(가)", "code", ["root == NULL", "!root"]),
+    P("(나)", "code", ["createNode(data)"]),
+    P("(다)", "code", ["root->left = insertNode(root->left, data)"]),
+    P("(라)", "code", ["root"]),
+    P("(마)", "code", ["root ="]),
     P("중위 순회", "seq", ["30 50 60 70"])],
    "insertNode는 그 서브트리의 루트 주소를 반환하고, 부르는 쪽이 그 값을 다시 저장한다. main에서 `root =`를 빠뜨리면 root가 계속 NULL이다. 같은 값(30)은 어느 조건에도 맞지 않아 삽입되지 않는다.", killer=True)
 
@@ -521,23 +521,25 @@ wr("09", """배열 `{4, 9, 2, 7, 5, 1, 8, 6}`을 수업의 퀵 정렬(마지막 
     P("정렬이 끝날 때까지 partition 호출 횟수", "num", ["5"])],
    "피벗 6. 4 < 6: i = 0, 자기 자신과 교환. 9 건너뜀. 2: i = 1, 9와 교환. 7 건너뜀. 5: i = 2, 9와 교환. 1: i = 3, 7과 교환. 8 건너뜀. 마지막에 `arr[4]`(9)와 피벗 교환 → `4 2 5 1 6 7 8 9`, 4 반환. swap은 작은 원소 4번(자기 자신과의 교환 포함) + 피벗 1번 = 5번. partition은 [0, 7], [0, 3], [1, 3], [5, 7], [5, 6]에서 5번 호출된다.", killer=True, refs=["swap", "partition", "quickSort"])
 
-wr("09", """다음은 삽입 정렬 코드이다. 빈칸 ⓐ ~ ⓓ를 채우고, 배열 `{7, 4, 5, 1, 3}`(`n = 5`)을 정렬할 때 물음에 답하시오.
+wr("09", """다음은 삽입 정렬 코드이다. 빈칸 (가) ~ (라)를 채우고, 배열 `{7, 4, 5, 1, 3}`(`n = 5`)을 정렬할 때 물음에 답하시오.
 
 ```c
-for (int i = 1; i < n; i++) {
-	 ⓐ ;
-	int j = i - 1;
-	while ( ⓑ ) {
-		 ⓒ ;
-		j--;
+void insertionSort(int arr[], int n) {
+	for (int i = 1; i < n; i++) {
+		 (가) ;
+		int j = i - 1;
+		while ( (나) ) {
+			 (다) ;
+			j--;
+		}
+		 (라) ;
 	}
-	 ⓓ ;
 }
 ```""",
-   [P("ⓐ", "code", ["int key = arr[i]"]),
-    P("ⓑ", "code", ["j >= 0 && arr[j] > key"], reject=["arr[j] > key && j >= 0", "key < arr[j] && j >= 0", "arr[j] > key && 0 <= j", "arr[j] > key && j > -1"]),
-    P("ⓒ", "code", ["arr[j + 1] = arr[j]"]),
-    P("ⓓ", "code", ["arr[j + 1] = key"]),
+   [P("(가)", "code", ["int key = arr[i]"]),
+    P("(나)", "code", ["j >= 0 && arr[j] > key"], reject=["arr[j] > key && j >= 0", "key < arr[j] && j >= 0", "arr[j] > key && 0 <= j", "arr[j] > key && j > -1"]),
+    P("(다)", "code", ["arr[j + 1] = arr[j]"]),
+    P("(라)", "code", ["arr[j + 1] = key"]),
     P("i = 3 회전 후 배열", "seq", ["1 4 5 7 3"]),
-    P("ⓒ가 실행되는 전체 횟수", "num", ["8"])],
-   "ⓑ에서 `j >= 0`을 먼저 써야 j가 -1일 때 `arr[-1]`을 읽지 않는다. 회전별: `4 7 5 1 3`(1번 이동) → `4 5 7 1 3`(1번) → `1 4 5 7 3`(3번) → `1 3 4 5 7`(3번). 이동은 모두 8번이다.", killer=True)
+    P("(다)가 실행되는 전체 횟수", "num", ["8"])],
+   "(나)에서 `j >= 0`을 먼저 써야 j가 -1일 때 `arr[-1]`을 읽지 않는다. 회전별: `4 7 5 1 3`(1번 이동) → `4 5 7 1 3`(1번) → `1 4 5 7 3`(3번) → `1 3 4 5 7`(3번). 이동은 모두 8번이다.", killer=True)

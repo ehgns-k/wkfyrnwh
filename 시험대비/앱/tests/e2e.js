@@ -72,6 +72,11 @@ const fakeHost = () => {
 	}
 	ok(solved === total && !bad.length, "전체 문항 정답 채점", `${solved}/${total} ${bad.join(" ")}`);
 	ok(await p.$(".done"), "마침 화면");
+	// 마친 뒤 Alt+←로 지난 문항의 해설을 다시 본다
+	await key("Alt+ArrowLeft");
+	ok(await p.evaluate(() => view.review && view.phase === "result") && await p.$(".result"), "마친 뒤 지난 문항 다시 보기");
+	await key("Alt+ArrowRight");
+	ok(await p.$(".done"), "다시 보기에서 마침 화면으로");
 	const st = await p.evaluate(() => Object.values(S.items));
 	ok(st.length === total && st.every(r => r.box === 1 && r.due > Date.now()), "맞히면 box 1, 다음 복습은 이후");
 	await key("Escape");
@@ -149,6 +154,11 @@ const fakeHost = () => {
 	ok(await p.evaluate(() => S.items.M9 && S.items.M9.box === 1), "나가기 전 결과 기록");
 	await key("Enter");
 	ok(await cur() === "b1" && await p.inputValue("input[data-k='0']") === "*count == 0", "같은 문항, 입력 값 유지");
+	await p.fill("input[data-k='1']", "index >= *count");
+	await key("Alt+ArrowLeft");
+	ok(await p.evaluate(() => view.review && view.item.id === "M9") && await p.$(".result") && !(await p.$("#check")), "Alt+←: 지난 문항 결과, 해설");
+	await key("Alt+ArrowRight");
+	ok(await cur() === "b1" && await p.inputValue("input[data-k='1']") === "index >= *count" && await p.evaluate(() => !view.review), "Alt+→: 풀던 문항, 입력 값 유지");
 	await p.evaluate(() => startSession(["M9"])); await wait();
 	ok((await p.$$eval(".refs span", e => e.map(x => x.textContent))).join() === "push,pop,peek", "참고 코드 표시");
 	await shot("refs");
@@ -158,7 +168,8 @@ const fakeHost = () => {
 	// 모의고사: 나가면 경고, 기록 없음
 	await p.evaluate(() => { S.items = {}; S.mock = {}; S.ses = null; home(); }); await wait();
 	const sets = await p.evaluate(() => D.mock.sets.map(s => s.ids.length));
-	ok(sets.length >= 2 && sets.every(n => n === 30), "모의고사 회차마다 30문항", sets.join(","));
+	ok(sets.length === 3 && sets.every(n => n === 30), "모의고사 회차마다 30문항", sets.join(","));
+	ok(await p.evaluate(() => D.mock.sets.every(s => Math.round(10 * s.ids.reduce((a, id) => a + s.pts[id], 0)) === 1000)), "회차마다 배점 합 100");
 	let dialogs = [];
 	p.on("dialog", d => { dialogs.push(d.message()); d.accept(); });
 	await p.click("[data-mock='0']"); await wait();

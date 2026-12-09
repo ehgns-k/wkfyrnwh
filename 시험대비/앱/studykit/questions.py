@@ -61,12 +61,13 @@ class QuestionBank:
             letters = [l for l, _ in items]
             chosen = re.findall(r"[ㄱ-ㅎ]", options[answer - 1])
             stem = re.sub(r"(\*\*)?모두(\*\*)? 고른 것은\?", r"\1모두\2 고르시오.", stem)
+            stem = stem.replace("<보기>에서 있는 대로 고른 것은?", "모두 고르시오.")
             num = {l: "①②③④⑤"[k] for k, l in enumerate(letters)}
             explain = re.sub(r"([ㄱ-ㅎ])(?=\s*[:은는이가,])", lambda m: num.get(m.group(1), m.group(1)), explain)
             kind, options, answer = "ms", [t for _, t in items], sorted(letters.index(c) + 1 for c in chosen)
         code = None
         if parts and any(p["type"] == "code" for p in parts):
-            # 코드 답 칸 문항: 본문의 코드를 떼어 ⓐ ⓑ 자리에 바로 입력하게 한다
+            # 코드 답 칸 문항: 본문의 코드를 떼어 (가) (나) 자리에 바로 입력하게 한다
             m = re.search(r"```" + self.lang + r"\n(.*?)```\n?", stem, re.S)
             code = m.group(1).rstrip("\n")
             stem = (stem[:m.start()] + stem[m.end():]).strip()

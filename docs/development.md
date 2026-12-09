@@ -25,6 +25,8 @@ python3 시험대비/앱/subject/build.py
 ```bash
 python3 시험대비/앱/subject/verify_mock.py
 python3 시험대비/앱/subject/verify_mock2.py
+python3 시험대비/앱/subject/verify_mock3.py
+python3 시험대비/앱/subject/print_mock.py   # 인쇄용 모의고사 PDF
 ```
 
 인쇄용 완성본(md, pdf)을 다시 만들려면:

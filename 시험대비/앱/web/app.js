@@ -48,6 +48,7 @@ function save() {
    처음 푼 결과만 기록한다. 맞히면 1 → 3 → 7일 뒤, 틀리면 다음 날. 간격은 시험 전날을 넘지 않는다.
    box 2 이상(서로 다른 날 두 번 연속 맞힘)이면 익힌 것으로 본다. */
 const IVL = [1, 3, 7];
+const BW = 18;   // 코드 빈칸 너비(ch). 답 길이와 상관없이 같게 둔다
 const SES = 12;   // 한 번에 푸는 문항 수
 function record(id, ok) {
 	const r = S.items[id] || { box: 0, n: 0, miss: 0 };
@@ -128,7 +129,7 @@ function home() {
 /* 세션은 S.ses에 저장한다. 중간에 나가도 홈에서 같은 자리부터 이어서 푼다. */
 let Ses = null;
 function startSession(ids) {
-	Ses = S.ses = { ids: ids.slice(), pos: 0, first: {}, vals: null };
+	Ses = S.ses = { ids: ids.slice(), pos: 0, first: {}, vals: null, hist: [] };
 	save();
 	showItem();
 }
@@ -140,11 +141,34 @@ function savedSession() {
 	s.ids = s.ids.filter(id => IMAP[id]);
 	return s.pos < s.ids.length ? s : null;
 }
-function resume() { Ses = S.ses; showItem(Ses.vals); Ses.vals = null; }
+function resume() { Ses = S.ses; Ses.hist = Ses.hist || []; showItem(Ses.vals); Ses.vals = null; }
 function showItem(vals) {
 	const id = Ses.ids[Ses.pos];
 	const item = IMAP[id];
 	view = { name: "item", item, vals: vals || [], sel: 0, ms: new Set(), phase: "answer", res: null, self: {}, jr: {}, retry: id in Ses.first };
+	renderItem();
+}
+
+/* 지난 문항 다시 보기: Alt+← 이전, Alt+→ 다음. 풀던 문항(Ses.live)은 그대로 두었다가 돌아온다 */
+function snapshot(v) {
+	return { id: v.item.id, pos: Ses.pos, vals: v.vals.slice(), sel: v.sel, ms: [...v.ms], res: v.res, self: { ...v.self }, jr: { ...v.jr }, retry: v.retry };
+}
+function browse(d) {
+	const h = Ses.hist || [];
+	let i;
+	if (view.review) i = view.hi + d;
+	else {
+		if (d > 0 || !h.length) return;
+		if (view.phase === "answer") $$("input[data-k]").forEach(el => view.vals[+el.dataset.k] = el.value);
+		Ses.live = view; i = h.length - 1;
+	}
+	if (i < 0) return;
+	if (i >= h.length) {
+		if (!Ses.live) { finish(); return; }   // 세션을 다 푼 뒤 보던 경우
+		view = Ses.live; Ses.live = null; renderItem(); return;
+	}
+	const x = h[i];
+	view = { name: "item", item: IMAP[x.id], vals: x.vals, sel: x.sel, ms: new Set(x.ms), phase: "result", res: x.res, self: x.self, jr: x.jr, retry: x.retry, review: true, hi: i, at: x.pos };
 	renderItem();
 }
 
@@ -164,7 +188,7 @@ function renderItem() {
 			if (!done) return `<div class="part"><span class="lab">${p.label}</span><div class="selfbox">생각한 뒤 확인</div></div>`;
 			const m = v.self[k];
 			return `<div class="part"><span class="lab">${p.label}</span><div><div class="model">${p.model || ""}</div>
-				${m === undefined ? `<div class="marks"><button class="btn sm ok" data-self="${k}" data-v="1">맞음<kbd>1</kbd></button><button class="btn sm bad" data-self="${k}" data-v="0">틀림<kbd>2</kbd></button></div>` : `<div class="marks sub">${m ? "맞음" : "틀림"}</div>`}</div></div>`;
+				${m === undefined && !v.review ? `<div class="marks"><button class="btn sm ok" data-self="${k}" data-v="1">맞음<kbd>1</kbd></button><button class="btn sm bad" data-self="${k}" data-v="0">틀림<kbd>2</kbd></button></div>` : `<div class="marks sub">${m ? "맞음" : "틀림"}</div>`}</div></div>`;
 		}
 		return `<div class="part"><span class="lab">${p.label}</span>${input(k, p.accept[0] || "", false)}</div>`;
 	}).join("")}</div>` : "";
@@ -175,7 +199,7 @@ function renderItem() {
 		const fixes = (it.parts || []).map((p, k) => [p, k]).filter(([p, k]) => p.type !== "self" && v.res[k] === false).map(([p, k]) => {
 			const user = (v.vals[k] || "").trim(), why = whyHtml(v.jr[k]);
 			return `<div class="fix"><b>${p.label}</b><div class="grow"><code>${esc(p.accept[0])}</code>${user ? `<span class="mine">입력 <code>${esc(user)}</code></span>` : ""}${why ? `<div class="why">${why}</div>` : ""}</div>
-				${user && p.type === "code" && !why && !(p.reject && CCanon.equal(user, p.reject)) ? `<button class="btn sm" data-accept="${k}">내 답도 맞음</button>` : ""}</div>`;
+				${!v.review && user && p.type === "code" && !why && !(p.reject && CCanon.equal(user, p.reject)) ? `<button class="btn sm" data-accept="${k}">내 답도 맞음</button>` : ""}</div>`;
 		}).join("");
 		result = `<div class="result">
 			<div class="verdict ${st === "ok" ? "ok" : st === "bad" ? "bad" : ""}">${st === "ok" ? "정답" : st === "bad" ? "오답" : st === "wait" ? "채점 중" : "모범 답안과 비교"}</div>
@@ -183,14 +207,16 @@ function renderItem() {
 			${it.point ? `<div class="point"><b>포인트</b>${it.point}</div>` : ""}
 			${it.explain ? `<details class="explain" ${st === "bad" ? "open" : ""}><summary>해설</summary>${it.explain}</details>` : ""}
 		</div>`;
-		foot = `<span class="grow"></span><button class="btn primary" id="next" ${st === "ok" || st === "bad" ? "" : "disabled"}>다음<kbd>Enter</kbd></button>`;
+		foot = v.review
+			? `<button class="btn" id="prev" ${v.hi ? "" : "disabled"}>이전<kbd>Alt+←</kbd></button><span class="grow"></span><button class="btn primary" id="fwd">다음<kbd>Alt+→</kbd></button>`
+			: `<span class="grow"></span><button class="btn primary" id="next" ${st === "ok" || st === "bad" ? "" : "disabled"}>다음<kbd>Enter</kbd></button>`;
 	} else {
 		foot = `<span class="grow"></span><button class="btn primary" id="check">확인<kbd>Enter</kbd></button>`;
 	}
 	const ch = CHMAP[it.ch];
 	app().innerHTML = `
 	<div class="top"><span>Chapter ${it.ch} ${esc(ch.title)}</span>${it.page ? `<span class="page">프린트 ${esc(it.page)}</span>` : `<span class="page">모의고사</span>`}
-		<div class="bar"><i style="width:${100 * Ses.pos / Ses.ids.length}%"></i></div><span>${Ses.pos + 1} / ${Ses.ids.length}</span>
+		<div class="bar"><i style="width:${100 * Ses.pos / Ses.ids.length}%"></i></div><span>${v.review ? `다시 보기 ${v.at + 1}` : `${Ses.pos + 1} / ${Ses.ids.length}`}</span>
 		<button class="btn sm" id="quit">그만<kbd>Esc</kbd></button></div>
 	<div class="stem">${it.stem}</div>${code}${refs}${opts}${parts}${result}
 	<div class="bottom"><div class="in">${foot}</div></div>`;
@@ -198,7 +224,7 @@ function renderItem() {
 	$("#quit").onclick = quit;
 	$$("[data-o]").forEach(b => b.onclick = () => pick(+b.dataset.o));
 	$$("input[data-k]").forEach(el => {
-		el.oninput = () => { v.vals[+el.dataset.k] = el.value; if (el.closest(".codefill")) el.style.width = Math.max(6, el.value.length + 2) + "ch"; };
+		el.oninput = () => { v.vals[+el.dataset.k] = el.value; if (el.closest(".codefill")) el.style.width = Math.max(BW, el.value.length + 2) + "ch"; };
 	});
 	$$("[data-self]").forEach(b => b.onclick = () => { v.self[+b.dataset.self] = b.dataset.v === "1"; renderItem(); });
 	$$("[data-accept]").forEach(b => b.onclick = () => {
@@ -206,7 +232,8 @@ function renderItem() {
 		(S.accept[key] = S.accept[key] || []).push(val); save();
 		v.res[k] = true; renderItem();
 	});
-	if (done) { const n = $("#next"); n.onclick = next; if (!n.disabled) n.focus(); }
+	if (v.review) { $("#prev").onclick = () => browse(-1); $("#fwd").onclick = () => browse(1); $("#fwd").focus(); }
+	else if (done) { const n = $("#next"); n.onclick = next; if (!n.disabled) n.focus(); }
 	else {
 		$("#check").onclick = check;
 		const first = $$("input[data-k]").find(el => !el.value) || $("input[data-k]");
@@ -216,7 +243,7 @@ function renderItem() {
 function input(k, accept, inline) {
 	const v = view, val = v.vals[k] || "", r = v.res ? v.res[k] : undefined;
 	const cls = r === true ? "right" : r === false ? "wrong" : r === "wait" ? "wait" : "";
-	const w = inline ? `style="width:${Math.max(6, Math.max(accept.length, val.length) + 2)}ch"` : "";
+	const w = inline ? `style="width:${Math.max(BW, val.length + 2)}ch"` : "";
 	return `<input data-k="${k}" class="${cls}" ${w} value="${esc(val)}" autocomplete="off" spellcheck="false" ${v.phase === "result" ? "readonly tabindex=-1" : ""}>`;
 }
 function slot(k) {
@@ -266,8 +293,8 @@ function check() {
 			if (p.type !== "code" || v.res[k] || !(v.vals[k] || "").trim() || !it.jslot[k] || (p.reject && CCanon.equal(v.vals[k].trim(), p.reject))) return;
 			v.res[k] = "wait";
 			Judge.check(it, k, v.vals[k]).then(r => {
-				if (view !== v) return;
-				v.jr[k] = r; v.res[k] = !!r.ok; renderItem();
+				v.jr[k] = r; v.res[k] = !!r.ok;
+				if (view === v) renderItem();
 			});
 		});
 	}
@@ -276,6 +303,7 @@ function check() {
 function next() {
 	const v = view, st = status();
 	if (st !== "ok" && st !== "bad") return;
+	(Ses.hist = Ses.hist || []).push(snapshot(v));
 	advance(v.item.id, st === "ok");
 	if (Ses.pos < Ses.ids.length) showItem(); else finish();
 }
@@ -290,9 +318,12 @@ function advance(id, ok) {
 }
 // 그만: 채점이 끝난 문항은 기록하고 넘기며, 답을 쓰던 문항은 입력한 값을 남긴다
 function quit() {
+	const rev = view.review;
+	if (rev && !Ses.live) { Ses = null; home(); return; }
+	if (rev) { view = Ses.live; Ses.live = null; }
 	const v = view, st = v.phase === "result" ? status() : "";
 	if (v.phase === "result" && (st === "ok" || st === "bad")) advance(v.item.id, st === "ok");
-	else if (v.phase === "answer") { $$("input[data-k]").forEach(el => v.vals[+el.dataset.k] = el.value); Ses.vals = v.vals.slice(); }
+	else if (v.phase === "answer") { if (!rev) $$("input[data-k]").forEach(el => v.vals[+el.dataset.k] = el.value); Ses.vals = v.vals.slice(); }
 	if (Ses.pos >= Ses.ids.length) S.ses = null;
 	save();
 	Ses = null;
@@ -333,10 +364,16 @@ document.addEventListener("keydown", e => {
 	if (view.mock) return;   // 모의고사 화면은 mock.js가 처리한다
 	if (view.name === "done") {
 		if (e.key === "Escape") { e.preventDefault(); home(); }
+		if (e.altKey && e.key === "ArrowLeft" && Ses && Ses.hist && Ses.hist.length) { e.preventDefault(); Ses.live = null; view = { review: true, hi: Ses.hist.length }; browse(-1); }
 		return;
 	}
 	const v = view;
+	if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); browse(e.key === "ArrowLeft" ? -1 : 1); return; }
 	if (e.key === "Escape") { e.preventDefault(); quit(); return; }
+	if (v.review) {
+		if (e.key === "Enter" && t.tagName !== "BUTTON") { e.preventDefault(); browse(1); }
+		return;
+	}
 	if (v.phase === "answer") {
 		if (e.key === "Enter") {
 			e.preventDefault();

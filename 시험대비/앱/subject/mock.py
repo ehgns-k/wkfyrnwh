@@ -40,11 +40,22 @@ for (int i = 0; i < count; i++)
     "`10 20 15 30 25`"],
    1, "첫 삽입 후 `10 15 20 30`(`count = 4`)이다. 두 번째 삽입의 `index = 4`는 `count`와 같아 맨 뒤 삽입으로 허용되므로(`index > *count`만 거부) 25가 맨 뒤에 들어간다.", refs=["insertArray"])
 
-mc("03", """배열 삭제 함수의 반복문을 다음과 같이 잘못 작성하였다. 이때 생길 수 있는 문제로 옳은 것은?
+mc("03", """다음은 배열 삭제 함수의 반복문(★)을 잘못 작성한 것이다. 이때 생길 수 있는 문제로 옳은 것은?
 
 ```c
-for (int i = index; i < *count; i++) {
-	list[i] = list[i + 1];
+void deleteArray(int list[], int* count, int index) {
+	if (*count == 0) {
+		printf("배열이 비어 있습니다.\\n");
+		return;
+	}
+	if (index < 0 || index >= *count) {
+		printf("삭제할 수 없는 위치 입니다.\\n");
+		return;
+	}
+	for (int i = index; i < *count; i++) {   // ★
+		list[i] = list[i + 1];
+	}
+	(*count)--;
 }
 ```""",
    ["삭제할 원소가 배열에 그대로 남는다.",
@@ -87,13 +98,20 @@ mc("04", """리스트가 `10 → 20 → 30`일 때 수업 코드의 `deleteNode(
     "`*head = curr->next;`"],
    5, "첫 노드에서 찾았으므로 `prev`는 아직 NULL이다. 이 경우 head 자체를 다음 노드로 옮겨야 하므로 `*head = curr->next;`를 실행한 뒤 `free(curr)`를 한다.", refs=["단순.deleteNode"])
 
-mc("04", """head를 사용하는 원형 연결 리스트(노드 1개 이상)의 출력 코드를 do-while 대신 다음과 같이 작성하였다. 출력 결과로 옳은 것은?
+mc("04", """head를 사용하는 원형 연결 리스트(노드 1개 이상)의 출력 함수를 do-while 대신 while 문(★)으로 작성하였다. 출력 결과로 옳은 것은?
 
 ```c
-Node *curr = head;
-while (curr != head) {
-	printf("%d ", curr->data);
-	curr = curr->next;
+void printList(Node* head) {
+	if (head == NULL) {
+		printf("NULL\\n");
+		return;
+	}
+	Node *curr = head;
+	while (curr != head) {   // ★
+		printf("%d ", curr->data);
+		curr = curr->next;
+	}
+	printf("\\n");
 }
 ```""",
    ["첫 번째 노드만 출력된다.",
@@ -103,12 +121,14 @@ while (curr != head) {
     "아무것도 출력되지 않는다."],
    5, "시작할 때 `curr == head`이므로 조건이 처음부터 거짓이다. 원형 리스트는 먼저 출력하고 나중에 검사하는 do-while을 써야 한다.", killer=True)
 
-mc("04", """tail을 사용하는 원형 연결 리스트 `10 → 20 → 30`(tail은 30)에서 다음 코드를 실행하였다. 수행한 연산과 결과로 옳은 것은?
+mc("04", """tail을 사용하는 원형 연결 리스트 `10 → 20 → 30`(tail은 30)에서 `f(&tail)`을 실행하였다. 함수 `f`가 수행한 연산과 결과로 옳은 것은?
 
 ```c
-Node* curr = (*tail)->next;
-(*tail)->next = curr->next;
-free(curr);
+void f(Node** tail) {
+	Node* curr = (*tail)->next;
+	(*tail)->next = curr->next;
+	free(curr);
+}
 ```""",
    ["첫 번째 노드 삭제, 결과 `20 → 30`",
     "마지막 노드 삭제, 결과 `10 → 20`",
@@ -293,28 +313,28 @@ printf("%d %d", pass, cnt);
 
 # ---------------- 서답형 ----------------
 
-wr("03", r"""다음은 배열 삭제 함수이다. 빈칸 ⓐ ~ ⓓ를 채우고, 실행 결과를 쓰시오.
+wr("03", r"""다음은 배열 삭제 함수이다. 빈칸 (가) ~ (라)를 채우고, 실행 결과를 쓰시오.
 
 ```c
 void deleteArray(int list[], int* count, int index) {
-    if ( ⓐ ) {
+    if ( (가) ) {
         printf("배열이 비어 있습니다.\n");
         return;
     }
-    if (index < 0 || ⓑ ) {
+    if (index < 0 || (나) ) {
         printf("삭제할 수 없는 위치 입니다.\n");
         return;
     }
     for (int i = index; i < *count - 1; i++) {
-        list[i] = ⓒ ;
+        list[i] = (다) ;
     }
-     ⓓ ;
+     (라) ;
 }
 ```""",
-   [P("ⓐ", "code", ["*count == 0", "*count <= 0"]),
-    P("ⓑ", "code", ["index >= *count", "index > *count - 1"]),
-    P("ⓒ", "code", ["list[i + 1]"]),
-    P("ⓓ", "code", ["(*count)--", "--(*count)", "*count -= 1", "*count = *count - 1"]),
+   [P("(가)", "code", ["*count == 0", "*count <= 0"]),
+    P("(나)", "code", ["index >= *count", "index > *count - 1"]),
+    P("(다)", "code", ["list[i + 1]"]),
+    P("(라)", "code", ["(*count)--", "--(*count)", "*count -= 1", "*count = *count - 1"]),
     P("`{5, 10, 15, 20}`(`count = 4`)에서 `deleteArray(list, &count, 1)` 후 앞의 `count`개 원소", "seq", ["5 15 20"])],
    "삭제한 자리 뒤의 원소를 **앞에서부터** 한 칸씩 당긴다. `index == count`인 자리는 비어 있으므로 삽입과 달리 삭제할 수 없다. `*count--`는 포인터를 줄이므로 `(*count)--`로 써야 한다.")
 
@@ -327,18 +347,18 @@ void insertLast(Node** tail, int data) {
 
 	if (*tail == NULL) {
 		*tail = newNode;
-		 ⓐ ;
+		 (가) ;
 		return;
 	}
-	 ⓑ ;
+	 (나) ;
 	(*tail)->next = newNode;
-	 ⓒ ;
+	 (다) ;
 }
 ```""",
-   [P("ⓐ", "code", ["newNode->next = newNode"]),
-    P("ⓑ", "code", ["newNode->next = (*tail)->next"]),
-    P("ⓒ", "code", ["*tail = newNode"])],
-   "첫 노드는 자기 자신을 가리켜 원형을 만든다. 맨 뒤 삽입은 맨 앞 삽입의 두 줄(ⓑ와 그 다음 줄)에 tail을 새 노드로 옮기는 ⓒ를 더한 것이다.", killer=True)
+   [P("(가)", "code", ["newNode->next = newNode"]),
+    P("(나)", "code", ["newNode->next = (*tail)->next"]),
+    P("(다)", "code", ["*tail = newNode"])],
+   "첫 노드는 자기 자신을 가리켜 원형을 만든다. 맨 뒤 삽입은 맨 앞 삽입의 두 줄((나)와 그 다음 줄)에 tail을 새 노드로 옮기는 (다)를 더한 것이다.", killer=True)
 
 wr("04", """수업 코드의 단순 연결 리스트 함수로 다음을 실행하였다.
 
@@ -414,59 +434,61 @@ wr("08", """다음 그래프의 인접 리스트로 탐색한다(리스트 순�
     P("정점 0에서 시작한 BFS 방문 순서", "seq", ["0 1 3 2 4 5"])],
    "DFS: 0 → 1 → 2 → 5 → 4(5의 리스트에서 2는 방문, 4) → 3(4의 리스트에서 1은 방문, 3). BFS: 0을 꺼내 1, 3을 넣고, 1을 꺼내 2, 4를 넣고, 3을 꺼내면 4는 이미 방문 처리됨, 2를 꺼내 5를 넣는다.", killer=True)
 
-wr("09", """다음은 선택 정렬 코드이다. 빈칸 ⓐ ~ ⓒ를 채우고, 배열 `{6, 2, 8, 1, 4}`(`n = 5`)를 정렬할 때 물음에 답하시오.
+wr("09", """다음은 선택 정렬 코드이다. 빈칸 (가) ~ (다)를 채우고, 배열 `{6, 2, 8, 1, 4}`(`n = 5`)를 정렬할 때 물음에 답하시오.
 
 ```c
-for (int i = 0; i < n - 1; i++) {
-    int minIdx = i;
-    for (int j = ⓐ ; j < n; j++) {
-        if ( ⓑ ) {
-            minIdx = j;
+void selectionSort(int arr[], int n) {
+    for (int i = 0; i < n - 1; i++) {
+        int minIdx = i;
+        for (int j = (가) ; j < n; j++) {
+            if ( (나) ) {
+                minIdx = j;
+            }
         }
+        int temp = arr[i];
+        arr[i] = arr[minIdx];
+         (다) = temp;
     }
-    int temp = arr[i];
-    arr[i] = arr[minIdx];
-     ⓒ = temp;
 }
 ```""",
-   [P("ⓐ", "code", ["i + 1"]),
-    P("ⓑ", "code", ["arr[j] < arr[minIdx]", "arr[minIdx] > arr[j]"]),
-    P("ⓒ", "code", ["arr[minIdx]"]),
+   [P("(가)", "code", ["i + 1"]),
+    P("(나)", "code", ["arr[j] < arr[minIdx]", "arr[minIdx] > arr[j]"]),
+    P("(다)", "code", ["arr[minIdx]"]),
     P("i = 0 회전 후", "seq", ["1 2 8 6 4"]),
     P("i = 2 회전 후", "seq", ["1 2 4 6 8"]),
     P("전체 비교 횟수", "num", ["10"])],
    "매 회전 `i` 뒤에서 최솟값의 위치를 찾아 `arr[i]`와 교환한다. i = 1에서는 최솟값 2가 이미 제자리라 변화가 없다. 비교 횟수는 데이터와 관계없이 4 + 3 + 2 + 1 = **n(n-1)/2 = 10**번이다.")
 
-wr("09", """다음은 수업의 퀵 정렬 코드(마지막 원소를 피벗으로 하는 로무토 파티션)이다. 빈칸 ⓐ ~ ⓕ를 채우고, 배열 `{7, 2, 9, 4, 1, 5}`를 `quickSort(arr, 0, 5)`로 정렬할 때 물음에 답하시오.
+wr("09", """다음은 수업의 퀵 정렬 코드(마지막 원소를 피벗으로 하는 로무토 파티션)이다. 빈칸 (가) ~ (바)를 채우고, 배열 `{7, 2, 9, 4, 1, 5}`를 `quickSort(arr, 0, 5)`로 정렬할 때 물음에 답하시오.
 
 ```c
 int partition(int arr[], int low, int high) {
     int pivot = arr[high];
-    int i = ⓐ ;
-    for (int j = low; ⓑ ; j++) {
-        if ( ⓒ ) {
+    int i = (가) ;
+    for (int j = low; (나) ; j++) {
+        if ( (다) ) {
             i++;
             swap(&arr[i], &arr[j]);
         }
     }
-    swap( ⓓ , &arr[high]);
+    swap( (라) , &arr[high]);
     return i + 1;
 }
 
 void quickSort(int arr[], int low, int high) {
-    if ( ⓔ ) {
+    if ( (마) ) {
         int p = partition(arr, low, high);
         quickSort(arr, low, p - 1);
-        quickSort(arr, ⓕ , high);
+        quickSort(arr, (바) , high);
     }
 }
 ```""",
-   [P("ⓐ", "code", ["low - 1"]),
-    P("ⓑ", "code", ["j < high", "high > j", "j <= high - 1"]),
-    P("ⓒ", "code", ["arr[j] < pivot", "pivot > arr[j]"]),
-    P("ⓓ", "code", ["&arr[i + 1]"]),
-    P("ⓔ", "code", ["low < high", "high > low"]),
-    P("ⓕ", "code", ["p + 1"]),
+   [P("(가)", "code", ["low - 1"]),
+    P("(나)", "code", ["j < high", "high > j", "j <= high - 1"]),
+    P("(다)", "code", ["arr[j] < pivot", "pivot > arr[j]"]),
+    P("(라)", "code", ["&arr[i + 1]"]),
+    P("(마)", "code", ["low < high", "high > low"]),
+    P("(바)", "code", ["p + 1"]),
     P("첫 partition 직후 배열", "seq", ["2 4 1 5 9 7"]),
     P("첫 partition의 반환값", "num", ["3"]),
     P("정렬이 끝날 때까지 partition 호출 횟수", "num", ["4"])],
