@@ -6,7 +6,9 @@
 window.DATA = {
   meta: { title, window, storageKey, dataFolder },
   chapters: [ { id: "03", title: "순차 자료구조와 선형 리스트", items: ["P22", "b1", ...] } ],
-  items: [ 문항, ... ],     // 푸는 순서대로
+  items: [ 문항, ... ],     // 핵심 문항(푸는 순서대로) 다음에 모의고사에만 있는 문항
+  drill: ["P22", "b1", ...],   // 핵심 문항 id. 연습은 이 문항과, 기록이 생긴 모의고사 문항을 푼다
+  mock: { sets: [ { title: "1회", ids: [30개] } ], minutes: 50, points: { mc: 3, wr: 4 } },
   judge: { 키: { src, expect, slots } }
 };
 ```
@@ -22,10 +24,11 @@ window.DATA = {
 | `options`, `answer` | 선택형 보기(html 배열)와 정답 번호(1부터). `ms`의 answer는 번호 배열 |
 | `code` | 빈칸이 있는 코드. `⟦k⟧` 자리에 k번째 칸의 입력 칸이 들어간다 |
 | `ctx` | 코드 위에 흐리게 보여 주는 전역 선언 |
-| `parts` | 답 칸 목록 `{label, type, accept, inline, model}`. `inline`이면 코드 안에, 아니면 코드 아래에 놓인다. `accept[0]`이 대표 정답. `self` 칸은 `model`(html)을 보여 준다 |
+| `refs` | 문제 아래에 붙이는 수업 함수 `[{name, code}]` (주석 줄과 빈 줄은 뺀 것) |
+| `parts` | 답 칸 목록 `{label, type, accept, inline, model}`. `inline`이면 코드 안에, 아니면 코드 아래에 놓인다. `accept[0]`이 대표 정답. `self` 칸은 `model`(html)을 보여 준다. `reject`가 있으면 그 답은 컴파일러 채점 없이 오답 |
 | `explain` | 해설 (html, 없으면 null) |
-| `point` | 확인 뒤 바로 보여 주는 요점 (html) |
-| `page` | 수업 프린트 쪽수 |
+| `point` | 확인 뒤 바로 보여 주는 요점 (html). 모의고사에만 있는 문항은 없다 |
+| `page` | 수업 프린트 쪽수. 모의고사에만 있는 문항은 없다 |
 | `judge`, `jslot` | 컴파일러 채점 테스트 키와, 칸 번호 → 테스트 프로그램의 자리 이름 |
 
 ## 컴파일러 채점 테스트

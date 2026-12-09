@@ -930,3 +930,211 @@ int main(void) {
 }
 """, same={1: ["j <= high - 1", "j <= high"], 2: ["pivot > arr[j]"], 3: ["arr + i + 1", "&arr[1 + i]"], 4: ["high > low", "low + 1 <= high"], 5: ["1 + p"]},
     wrong={0: ["-1", "low"], 2: ["arr[j] <= pivot", "arr[j] > pivot"], 3: ["&arr[i]"], 4: ["low <= high"], 5: ["p"]})
+
+# ---------- 모의고사 2회 ----------
+J["M54"] = dict(parts=[0, 1, 2, 3, 4], src=r"""
+typedef struct Node {
+    int data;
+    struct Node* next;
+} Node;
+void insertFront(Node** head, int data) {
+    Node* newNode = (Node*)malloc(sizeof(Node));
+    newNode->data = data;
+    newNode->next = *head;
+    *head = newNode;
+}
+void insertAfterValue(struct Node *head, int target, int newData) {
+    Node* curr = head;
+    while (@p0@) {
+        if (@p1@) {
+            struct Node *newNode = malloc(sizeof(struct Node));
+            newNode->data = newData;
+            @p2@;
+            @p3@;
+            return;
+        }
+        @p4@;
+    }
+    printf("%d 값을 가진 노드를 찾지 못했습니다.\n", target);
+}
+static void show(const char* t, Node* head) {
+    printf("%s: list =", t);
+    for (int k = 0; head != NULL && k < 12; k++) { printf(" %d", head->data); head = head->next; }
+    printf("\n");
+}
+int main(void) {
+    Node* head = NULL;
+    insertAfterValue(head, 5, 1); show("insertAfterValue(head, 5, 1) · 빈 리스트", head);
+    insertFront(&head, 5);
+    insertAfterValue(head, 5, 15); show("insertAfterValue(head, 5, 15) · 마지막 노드 뒤", head);
+    insertFront(&head, 1);
+    insertAfterValue(head, 15, 20); show("insertAfterValue(head, 15, 20) · 마지막 노드 뒤", head);
+    insertAfterValue(head, 1, 3); show("insertAfterValue(head, 1, 3) · 첫 노드 뒤", head);
+    insertAfterValue(head, 5, 7); show("insertAfterValue(head, 5, 7) · 가운데", head);
+    insertAfterValue(head, 99, 0); show("insertAfterValue(head, 99, 0) · 없는 값", head);
+    return 0;
+}
+""", same={0: ["curr", "NULL != curr"], 1: ["target == curr->data"]},
+    wrong={0: ["curr->next != NULL"], 2: ["curr->next = newNode"], 3: ["newNode->next = curr->next"], 4: ["curr++"]})
+
+J["M55"] = dict(parts=[0, 1, 2, 3], src=r"""
+typedef struct Node {
+    int data;
+    struct Node* next;
+} Node;
+void insertFront(Node** head, int data) {
+    Node* newNode = (Node*)malloc(sizeof(Node));
+    newNode->data = data;
+    if (*head == NULL) {
+        newNode->next = newNode;
+        *head = newNode;
+        return;
+    }
+    Node *curr = *head;
+    while (@p0@) {
+        curr = curr->next;
+    }
+    @p1@;
+    @p2@;
+    @p3@;
+}
+static void show(const char* t, Node* head) {
+    printf("%s: list =", t);
+    Node* c = head;
+    for (int k = 0; c != NULL && k < 8; k++) { printf(" %d", c->data); c = c->next; if (c == head) break; }
+    Node* x = head;
+    for (int k = 0; x != NULL && x->next != head && k < 8; k++) x = x->next;
+    printf(", 마지막 노드의 next = %d\n", x && x->next ? x->next->data : -1);
+}
+int main(void) {
+    Node* head = NULL;
+    insertFront(&head, 10); show("insertFront(&head, 10)", head);
+    insertFront(&head, 20); show("insertFront(&head, 20)", head);
+    insertFront(&head, 30); show("insertFront(&head, 30)", head);
+    insertFront(&head, 40); show("insertFront(&head, 40)", head);
+    return 0;
+}
+""", same={0: ["*head != curr->next"]},
+    wrong={0: ["curr->next != NULL", "curr != *head"], 3: ["head = &newNode"], 2: ["curr = newNode"]})
+
+J["M56"] = dict(parts=[0, 1, 2, 3, 4, 5], src=r"""
+typedef struct Node {
+    int data;
+    struct Node* prev;
+    struct Node* next;
+} Node;
+Node* createNode(int data) {
+    Node* newNode = (Node*)malloc(sizeof(Node));
+    newNode->data = data;
+    newNode->prev = NULL;
+    newNode->next = NULL;
+    return newNode;
+}
+void initList(Node** head, Node** tail) {
+    *head = createNode(0);
+    *tail = createNode(0);
+    (*head)->next = *tail;
+    (*tail)->prev = *head;
+}
+void insertAfter(Node* curr, int data) {
+    Node* newNode = createNode(data);
+    newNode->prev = @p0@;
+    newNode->next = @p1@;
+    @p2@ = newNode;
+    @p3@ = newNode;
+}
+void deleteNode(Node* curr) {
+    @p4@ = curr->next;
+    @p5@ = curr->prev;
+    free(curr);
+}
+static void show(const char* t, Node* head, Node* tail) {
+    printf("%s: 앞에서 =", t);
+    Node* c = head->next;
+    for (int k = 0; c != tail && c && k < 10; k++) { printf(" %d", c->data); c = c->next; }
+    printf(" / 뒤에서 =");
+    c = tail->prev;
+    for (int k = 0; c != head && c && k < 10; k++) { printf(" %d", c->data); c = c->prev; }
+    printf("\n");
+}
+int main(void) {
+    Node *head, *tail;
+    initList(&head, &tail);
+    insertAfter(head, 30); show("insertAfter(head, 30)", head, tail);
+    insertAfter(head, 10); show("insertAfter(head, 10)", head, tail);
+    insertAfter(tail->prev, 50); show("insertAfter(tail->prev, 50)", head, tail);
+    insertAfter(head->next, 20); show("insertAfter(head->next, 20)", head, tail);
+    deleteNode(head->next->next); show("deleteNode(20 노드)", head, tail);
+    deleteNode(head->next); show("deleteNode(첫 노드)", head, tail);
+    deleteNode(tail->prev); show("deleteNode(마지막 노드)", head, tail);
+    return 0;
+}
+""", same={2: ["newNode->next->prev"], 3: ["newNode->prev->next"]},
+    wrong={0: ["curr->next"], 2: ["curr->prev"], 4: ["curr->next"], 5: ["curr->prev->next"]})
+
+J["M58"] = dict(parts=[0, 1, 2, 3, 4], src=r"""
+typedef struct Node {
+    int data;
+    struct Node* left;
+    struct Node* right;
+} Node;
+Node* createNode(int data) {
+    Node* newNode = (Node*)malloc(sizeof(Node));
+    newNode->data = data;
+    newNode->left = NULL;
+    newNode->right = NULL;
+    return newNode;
+}
+Node* insertNode(Node* root, int data) {
+    if (@p0@) {
+        return @p1@;
+    }
+    if (data < root->data) {
+        @p2@;
+    }
+    else if (data > root->data) {
+        root->right = insertNode(root->right, data);
+    }
+    return @p3@;
+}
+static void pre(Node* r) { if (!r) return; printf(" %d", r->data); pre(r->left); pre(r->right); }
+static void in(Node* r) { if (!r) return; in(r->left); printf(" %d", r->data); in(r->right); }
+int main(void) {
+    Node* root = NULL;
+    int v[8] = {50, 30, 70, 30, 60, 20, 40, 80};
+    for (int i = 0; i < 8; i++) {
+        @p4@ insertNode(root, v[i]);
+    }
+    printf("50 30 70 30 60 20 40 80 삽입: 전위 ="); pre(root); printf(" / 중위 ="); in(root); printf("\n");
+    return 0;
+}
+""", same={0: ["!root", "NULL == root"], 2: ["root->left = insertNode(root->left, data)"]},
+    wrong={2: ["insertNode(root->left, data)", "root->right = insertNode(root->left, data)"], 3: ["NULL", "createNode(data)"], 4: ["root =="]})
+
+J["M62"] = dict(parts=[0, 1, 2, 3], src=r"""
+int moves;
+void insertionSort(int arr[], int n) {
+    moves = 0;
+    for (int i = 1; i < n; i++) {
+        @p0@;
+        int j = i - 1;
+        while (@p1@) {
+            @p2@;
+            moves++;
+            j--;
+        }
+        @p3@;
+    }
+}
+static void show(const char* t, int arr[], int n) { printf("%s:", t); for (int k = 0; k < n; k++) printf(" %d", arr[k]); printf(", 이동 %d번\n", moves); }
+int main(void) {
+    // 배열 바로 앞에 큰 값을 두어 arr[-1]을 읽으면 결과가 달라지게 한다
+    struct { int guard; int a[5]; } A = {1000, {7, 4, 5, 1, 3}}, B = {1000, {5, 4, 3, 2, 1}}, C = {1000, {1, 2, 3, 4, 5}}, E = {1000, {2, 1, 2, 1, 0}};
+    insertionSort(A.a, 5); show("insertionSort({7, 4, 5, 1, 3})", A.a, 5);
+    insertionSort(B.a, 5); show("insertionSort({5, 4, 3, 2, 1})", B.a, 5);
+    insertionSort(C.a, 5); show("insertionSort({1, 2, 3, 4, 5})", C.a, 5);
+    insertionSort(E.a, 4); show("insertionSort({2, 1, 2, 1})", E.a, 4);
+    return 0;
+}
+""", same={1: ["j >= 0 && key < arr[j]", "0 <= j && arr[j] > key"]},
+    wrong={1: ["j > 0 && arr[j] > key", "j >= 0 && arr[j] >= key"], 2: ["arr[j] = arr[j + 1]"], 3: ["arr[j] = key"]})

@@ -51,7 +51,7 @@ const fakeHost = () => {
 	await p.goto(URL); await wait(200);
 	const meta = await p.evaluate(() => META);
 	ok(await p.title() === meta.window, "창 제목", meta.window);
-	const total = await p.evaluate(() => D.items.length);
+	const total = await p.evaluate(() => D.drill.length);
 	ok((await p.textContent(".start")).includes(`새 문항 ${total}`), "처음에는 모두 새 문항");
 	await shot("home");
 
@@ -133,7 +133,7 @@ const fakeHost = () => {
 	await key("Escape");
 
 	// 시험일: 복습 간격이 시험 전날을 넘지 않는다
-	const mcId = await p.evaluate(() => D.items.find(i => i.kind === "mc").id);
+	const mcId = await p.evaluate(() => D.drill.find(id => IMAP[id].kind === "mc"));
 	await p.evaluate(id => { S.examDate = addDays(dayKey(), 3); S.items = {}; startSession([id]); }, mcId); await wait();
 	await solve(mcId);
 	await p.evaluate(id => { S.items[id] = { box: 2, n: 1, miss: 0 }; }, mcId); await key("Enter");
@@ -154,6 +154,51 @@ const fakeHost = () => {
 	await shot("refs");
 	await solve("M9"); await key("Escape");
 	ok(!(await p.textContent(".start")).includes("이어서"), "채점한 문항에서 나가면 다음으로 넘김, 끝이면 세션 없음");
+
+	// 모의고사: 나가면 경고, 기록 없음
+	await p.evaluate(() => { S.items = {}; S.mock = {}; S.ses = null; home(); }); await wait();
+	const sets = await p.evaluate(() => D.mock.sets.map(s => s.ids.length));
+	ok(sets.length >= 2 && sets.every(n => n === 30), "모의고사 회차마다 30문항", sets.join(","));
+	let dialogs = [];
+	p.on("dialog", d => { dialogs.push(d.message()); d.accept(); });
+	await p.click("[data-mock='0']"); await wait();
+	ok(await p.evaluate(() => view.name === "exam") && /^\d+:\d\d$/.test(await p.textContent("#clock")), "응시 화면, 시간");
+	await key("Escape");
+	ok(dialogs.length === 1 && await p.evaluate(() => view.name === "home" && !Object.keys(S.mock).length), "나가기 경고, 기록 없음", dialogs.join());
+
+	// 모두 정답으로 풀고 제출: 자가 채점 문항을 채점하면 100점, 틀린 문항 없음
+	await p.click("[data-mock='0']"); await wait();
+	const mids = await p.evaluate(() => Mock.X.ids);
+	for (let i = 0; i < mids.length; i++) {
+		const it = await p.evaluate(id => IMAP[id], mids[i]);
+		if (it.kind === "mc") await key(String(it.answer));
+		else if (it.kind === "ms") { for (const n of it.answer) await key(String(n)); }
+		else for (const el of await p.$$("[data-k]")) { const k = +(await el.getAttribute("data-k")); await el.fill(it.parts[k].accept[0] || "답"); }
+		if (i < mids.length - 1) await key("PageDown");
+	}
+	await key("Control+Enter");
+	ok(await p.evaluate(() => view.name === "mres"), "제출 뒤 결과 화면");
+	const selfN = await p.evaluate(() => Mock.pending());
+	for (let n = 0; n < selfN; n++) { await key("Enter"); await key("1"); await key("Escape"); }
+	ok((await p.textContent(".done h2")).trim() === "100 / 100", "모두 맞히면 100점", await p.textContent(".done h2"));
+	ok(await p.evaluate(() => S.mock[0].best === 100 && !Object.keys(S.items).length), "회차 기록, 틀린 문항 없음");
+	await shot("mock-result");
+	await key("Escape");
+
+	// 틀린 문항은 복습 일정에 들어간다
+	await p.click("[data-mock='1']"); await wait();
+	await shot("mock-exam");
+	const firstMc = await p.evaluate(() => IMAP[Mock.X.ids[0]]);
+	await key(String(firstMc.answer % 5 + 1));
+	await p.evaluate(() => Mock.submit()); await wait();
+	ok((await p.textContent(".done h2")).trim().startsWith("0 /"), "빈 답안은 0점");
+	ok(await p.evaluate(id => S.items[id] && S.items[id].box === 0, firstMc.id), "틀린 모의고사 문항 기록");
+	await p.click("[data-rev='0']"); await wait();
+	ok(await p.$(".opt.wrong") && await p.$(".opt.right") && await p.$("details.explain[open]"), "문항 다시 보기: 정답, 해설");
+	await key("Escape"); await key("Escape");
+	await p.evaluate(id => { S.items[id].due = Date.now() - 1; home(); }, firstMc.id); await wait();
+	ok(await p.evaluate(id => queue().includes(id), firstMc.id), "틀린 모의고사 문항이 연습에 나옴");
+	p.removeAllListeners("dialog");
 
 	// 예전 기록 형식: 시험일만 가져온다
 	await p.evaluate(m => localStorage.setItem(m.storageKey, JSON.stringify({ settings: { examDate: "2030-01-02" }, chapters: {} })), meta);

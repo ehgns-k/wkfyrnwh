@@ -83,6 +83,8 @@ kbd { font: 12px var(--code-font); color: var(--muted); border: 1px solid var(--
 .ch:first-child { border-top: 0; }
 .ch:hover, .ch:focus-visible { background: var(--panel-2); outline: none; }
 .ch .v { text-align: right; font-variant-numeric: tabular-nums; }
+.sec { margin: 22px 0 8px; color: var(--sub); font-size: 14px; }
+.ch.mk { grid-template-columns: 1fr 140px 100px 100px; }
 .foot { margin-top: 18px; display: flex; gap: 10px; align-items: center; }
 
 /* 문항 */
@@ -153,3 +155,21 @@ input.wait { border-color: var(--warn) !important; }
 .done h2 { font-size: 22px; margin: 0 0 4px; }
 .missed { margin: 14px 0; display: grid; gap: 6px; }
 .missed div { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; }
+
+/* 모의고사 */
+.top .grow { flex: 1; }
+.clock { font: 600 16px var(--code-font); color: var(--text); min-width: 56px; text-align: right; }
+.clock.low { color: var(--bad); }
+.mnav { display: grid; grid-template-columns: repeat(15, 1fr); gap: 4px; margin: -6px 0 16px; }
+.mnav button { border: 1px solid var(--line); background: var(--panel); border-radius: 4px; padding: 2px 0; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.mnav button.on { background: var(--primary-weak); color: var(--text); }
+.mnav button.cur { border-color: var(--primary); color: var(--text); }
+.qno { font-weight: 700; font-size: 17px; margin-bottom: 4px; }
+.part textarea { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font: 14.5px/1.5 var(--code-font); color: var(--text); resize: vertical; }
+.mrows { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.mrow { display: grid; grid-template-columns: 50px 1fr 90px 90px 90px; gap: 10px; align-items: center; width: 100%; padding: 7px 18px; background: none; border: 0; border-top: 1px solid var(--line); text-align: left; cursor: pointer; }
+.mrow:first-child { border-top: 0; }
+.mrow:hover, .mrow:focus-visible { background: var(--panel-2); outline: none; }
+.mrow .v { text-align: right; font-variant-numeric: tabular-nums; }
+.mrow .st.ok { color: var(--ok); }
+.mrow .st.bad { color: var(--bad); }

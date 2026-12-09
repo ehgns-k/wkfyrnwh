@@ -14,8 +14,11 @@ def mc(ch, stem, options, answer, explain, killer=False, refs=()):
 def wr(ch, stem, parts, explain, killer=False, refs=()):
     MOCK.append(dict(kind="wr", ch=ch, stem=stem, parts=parts, explain=explain, killer=killer, refs=list(refs)))
 
-def P(label, type, accept=None, model=None):
-    return dict(label=label, type=type, accept=accept or [], model=model)
+# reject: 실행 결과는 같지만 틀린 코드 답(배열 밖을 읽는 순서 등). 컴파일러 채점보다 먼저 오답 처리한다.
+def P(label, type, accept=None, model=None, reject=None):
+    d = dict(label=label, type=type, accept=accept or [], model=model)
+    if reject: d["reject"] = reject
+    return d
 
 
 # ---------------- 선택형 ----------------

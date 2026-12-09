@@ -14,6 +14,7 @@ from practice import CH, MC, KILLER, PARTS, STEM, BLANK_ALT
 from refs import REWORD, CTX, CODE, REFS
 from judge_tests import J, HEAD
 from items import ITEMS
+from mock_sets import SETS, MINUTES, POINTS, BLUEPRINT
 
 H = Html()
 src = csource.CSource(CLASS_CODE)
@@ -102,6 +103,22 @@ for sel in ITEMS:
     ITEMLIST.append(it)
 assert len({i["id"] for i in ITEMLIST}) == len(ITEMLIST), "문항 중복"
 for it in ITEMLIST: assert it["ch"] in CHAPTERS, it["id"]
+DRILL = [it["id"] for it in ITEMLIST]
+
+# ---------- 모의고사 ----------
+# 회차마다 설계표(단원별 선택형, 서답형 수)를 확인하고, 선택형 → 서답형, 단원 순서로 놓는다.
+# 핵심 문항에 이미 있는 문항은 그 항목(포인트, 쪽수 포함)을 같이 쓴다.
+HAVE = {it["id"] for it in ITEMLIST}
+for st in SETS:
+    qs = [QMAP[i] for i in st["ids"]]
+    assert len(set(st["ids"])) == 30, st["title"]
+    for ch, (m, w) in BLUEPRINT.items():
+        got = (sum(q["ch"] == ch and q["kind"] != "wr" for q in qs), sum(q["ch"] == ch and q["kind"] == "wr" for q in qs))
+        assert got == (m, w), (st["title"], ch, got)
+    st["ids"] = [q["id"] for q in sorted(qs, key=lambda q: (q["kind"] == "wr", q["ch"], q["no"]))]
+    for i in st["ids"]:
+        if i not in HAVE:
+            ITEMLIST.append(question_item(i, {})); HAVE.add(i)
 
 # ---------- 코드 채점 테스트 (쓰는 것만) ----------
 USED = {it["judge"] for it in ITEMLIST if it.get("judge")}
@@ -109,8 +126,10 @@ JU = {k: v for k, v in J.items() if k in USED}
 EXPECT = judgekit.check(JU, HEAD, {"chapters": [{"blanks": [BMAP[k] for k in BMAP]}], "questions": QB.items}, silent=True)
 
 data = H.finalize({
-    "chapters": [{"id": k, "title": t, "items": [i["id"] for i in ITEMLIST if i["ch"] == k]} for k, t in CHAPTERS.items()],
+    "chapters": [{"id": k, "title": t, "items": [i["id"] for i in ITEMLIST if i["ch"] == k and i["id"] in DRILL]} for k, t in CHAPTERS.items()],
     "items": ITEMLIST,
+    "drill": DRILL,
+    "mock": {"sets": SETS, "minutes": MINUTES, "points": POINTS},
     "judge": judgekit.for_app(JU, HEAD, EXPECT)})
 output.write(APP, data, META)
 output.summary(data)
