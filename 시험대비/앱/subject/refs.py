@@ -1,29 +1,41 @@
-# 문제에서 쓰는 수업 코드. 앱의 '코드 보기'에 수업 예제 파일의 함수를 그대로 보여 준다.
-# (폴더 앞부분, 파일 앞부분, 함수 이름들)
-F03 = ("Chapter03", "02 배열 삽입과 삭제")
-F04 = {"insertFront": ("Chapter04", "02 단순연결리스트 맨 앞 삽입"),
-       "insertAfterValue": ("Chapter04", "03 단순연결리스트 특정 데이터 뒤 삽입"),
-       "deleteNode": ("Chapter04", "04 단순연결리스트 삭제"),
-       "printList": ("Chapter04", "04 단순연결리스트 삭제")}
+# 문제에서 쓰는 수업 코드. 문제 아래에 수업 예제 파일의 함수를 그대로 보여 준다.
 BST = ("Chapter07", "06 이진탐색트리 삭제")
 GRAPH = ("Chapter08", "02 인접리스트")
 
+# 이름 -> (폴더 앞부분, 파일 앞부분, 함수 이름). 같은 이름의 함수가 여러 파일에 있어 앞에 구분 말을 붙였다.
+_A = ("Chapter03", "02 배열 삽입과 삭제")
+_S3, _S4 = ("Chapter04", "03 단순연결리스트 특정 데이터 뒤 삽입"), ("Chapter04", "04 단순연결리스트 삭제")
+_C, _T, _TD = ("Chapter04", "05 원형연결리스트 삽입"), ("Chapter04", "06 원형연결리스트 tail 삽입"), ("Chapter04", "07 원형연결리스트 tail 삭제")
+_Q1, _Q2 = ("Chapter06", "01 순차 큐"), ("Chapter06", "02 원형 큐")
+CODE = {
+    "insertArray": _A + ("insertArray",), "deleteArray": _A + ("deleteArray",),
+    "단순.insertFront": _S4 + ("insertFront",), "단순.insertAfterValue": _S3 + ("insertAfterValue",),
+    "단순.deleteNode": _S4 + ("deleteNode",), "단순.printList": _S4 + ("printList",),
+    "원형.printList": _C + ("printList",),
+    "tail.insertFront": _T + ("insertFront",), "tail.insertLast": _T + ("insertLast",), "tail.printList": _T + ("printList",),
+    "이중.insertFront": ("Chapter04", "08 이중연결리스트 삽입", "insertFront"),
+    "push": ("Chapter05", "01 스택", "push"), "pop": ("Chapter05", "01 스택", "pop"), "peek": ("Chapter05", "01 스택", "peek"),
+    "순차큐.enQueue": _Q1 + ("enQueue",), "순차큐.deQueue": _Q1 + ("deQueue",), "순차큐.print": _Q1 + ("print",),
+    "원형큐.isEmpty": _Q2 + ("isEmpty",), "원형큐.isFull": _Q2 + ("isFull",), "원형큐.enqueue": _Q2 + ("enqueue",),
+    "원형큐.dequeue": _Q2 + ("dequeue",), "원형큐.print": _Q2 + ("print",),
+    "levelorder": ("Chapter07", "03 레벨 순회", "levelorder"),
+    "searchNode": ("Chapter07", "05 이진탐색트리 탐색", "searchNode"),
+    "BST.findMin": BST + ("findMin",), "BST.deleteNode": BST + ("deleteNode",),
+    "addEdge": GRAPH + ("addEdge",), "DFS": ("Chapter08", "03 깊이 우선 탐색 DFS", "DFS"), "BFS": ("Chapter08", "04 너비 우선 탐색 BFS", "BFS"),
+    "selectionSort": ("Chapter09", "01 선택 정렬", "selectionSort"), "bubbleSort": ("Chapter09", "03 버블 정렬 개선", "bubbleSort"),
+    "swap": ("Chapter09", "05 퀵 정렬", "swap"), "partition": ("Chapter09", "05 퀵 정렬", "partition"),
+    "quickSort": ("Chapter09", "05 퀵 정렬", "quickSort"),
+}
+QUEUE = ["원형큐.isEmpty", "원형큐.isFull", "원형큐.enqueue", "원형큐.dequeue"]
+
+# 원고 문항(P)이 쓰는 수업 함수. 모의고사 문항은 mock.py의 refs=로 적는다.
 REFS = {
-    "P2": [F04["insertFront"] + ("insertFront",), F04["insertAfterValue"] + ("insertAfterValue",),
-           F04["deleteNode"] + ("deleteNode",), F04["printList"] + ("printList",)],
-    "P3": [F03 + ("insertArray",)],
-    "P4": [F03 + ("deleteArray",)],
-    "P31": [BST + ("deleteNode",), BST + ("findMin",)],
-    "P36": [GRAPH + ("addEdge",)],
-    "M1": [F03 + ("insertArray",)],
-    "M4": [F04["deleteNode"] + ("deleteNode",)],
-    "M14": [BST + ("deleteNode",), BST + ("findMin",)],
-    "M23": [F04["insertFront"] + ("insertFront",), F04["insertAfterValue"] + ("insertAfterValue",),
-            F04["deleteNode"] + ("deleteNode",)],
-    "M27": [BST + ("insertNode",), BST + ("deleteNode",), BST + ("findMin",)],
+    "P31": ["searchNode", "BST.deleteNode", "BST.findMin"],
+    "P36": ["addEdge", "DFS", "BFS"],
+    "P39": ["bubbleSort"],
 }
 
-# '수업 코드' 같은 말 대신 함수 이름을 쓴다. 코드는 '코드 보기'로 확인한다.
+# '수업 코드' 같은 말 대신 함수 이름을 쓴다. 코드는 문제 아래에 붙는다.
 REWORD = {
     "P2": [("수업 코드의 `insertFront`", "`insertFront`")],
     "P3": [("수업에서 작성한 배열 삽입 함수를 기준으로", "`insertArray` 함수로"),

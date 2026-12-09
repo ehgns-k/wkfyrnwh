@@ -21,7 +21,7 @@ const daysLeft = () => Math.round((dayStart(S.examDate) - dayStart(dayKey())) / 
 /* ---------- 기록 ----------
    localStorage와 실행 파일의 백업 파일(%LOCALAPPDATA%\<dataFolder>\backup) 중 더 최근 것을 쓴다. */
 const KEY = META.storageKey;
-const fresh = () => ({ v: 2, examDate: addDays(dayKey(), 10), items: {}, accept: {}, saved: 0 });
+const fresh = () => ({ v: 2, examDate: addDays(dayKey(), 10), items: {}, accept: {}, ses: null, saved: 0 });
 function parse(txt) {
 	try {
 		const s = JSON.parse(txt);
@@ -90,6 +90,7 @@ let view = null;   // 지금 화면: home | item | done
 
 function home() {
 	view = { name: "home" };
+	const rs = savedSession();
 	const q = queue(), dueN = q.filter(id => S.items[id]).length, newN = q.length - dueN;
 	const total = D.items.length, ln = D.items.filter(i => learned(i.id)).length;
 	const left = daysLeft();
@@ -97,8 +98,8 @@ function home() {
 	<div class="head"><h1>${esc(META.title)}</h1><span class="dday">${left > 0 ? `D-${left}` : left === 0 ? "D-DAY" : `D+${-left}`}</span>
 		<span class="grow"></span><span class="muted">시험일</span><input type="date" id="exam" value="${S.examDate}"></div>
 	<div class="start">
-		<button class="btn primary" id="go">${q.length ? "시작" : "다시 풀기"}<kbd>Enter</kbd></button>
-		<div class="grow">${q.length ? `복습 ${dueN} · 새 문항 ${newN}` : "오늘 할 문항 없음"}</div>
+		<button class="btn primary" id="go">${rs ? "이어서" : q.length ? "시작" : "다시 풀기"}<kbd>Enter</kbd></button>
+		<div class="grow">${rs ? `${rs.pos + 1} / ${rs.ids.length}` : q.length ? `복습 ${dueN} · 새 문항 ${newN}` : "오늘 할 문항 없음"}</div>
 		<div style="width:220px"><div class="sub" style="font-size:14px">익힘 ${ln} / ${total}</div><div class="bar"><i style="width:${100 * ln / total}%"></i></div></div>
 	</div>
 	<div class="chs">${D.chapters.map(c => {
@@ -107,7 +108,7 @@ function home() {
 			<span class="v">${l} / ${n}</span><span class="v muted">${d ? `복습 ${d}` : nw ? `새 ${nw}` : ""}</span></button>`;
 	}).join("")}</div>
 	<div class="foot"><span class="grow"></span><button class="btn sm" id="reset">기록 초기화</button></div>`;
-	$("#go").onclick = () => startSession(q.length ? q.slice(0, SES) : weakest().slice(0, SES));
+	$("#go").onclick = () => rs ? resume() : startSession(q.length ? q.slice(0, SES) : weakest().slice(0, SES));
 	$$(".ch").forEach(b => b.onclick = () => { const cq = queue(b.dataset.ch); startSession(cq.length ? cq : CHMAP[b.dataset.ch].items.slice()); });
 	$("#exam").onchange = e => { if (e.target.value) { S.examDate = e.target.value; save(); home(); } };
 	$("#reset").onclick = () => { if (confirm("학습 기록을 모두 지울까요?")) { S = Object.assign(fresh(), { examDate: S.examDate }); save(); home(); } };
@@ -115,20 +116,32 @@ function home() {
 }
 
 /* 세션: 처음 틀린 문항은 세 문항 뒤에 한 번 더 나온다(기록은 처음 결과만) */
+/* 세션은 S.ses에 저장한다. 중간에 나가도 홈에서 같은 자리부터 이어서 푼다. */
 let Ses = null;
 function startSession(ids) {
-	Ses = { ids: ids.slice(), pos: 0, first: {}, again: new Set() };
+	Ses = S.ses = { ids: ids.slice(), pos: 0, first: {}, vals: null };
+	save();
 	showItem();
 }
-function showItem() {
+// 저장된 세션: 데이터가 바뀌어 없어진 문항은 뺀다
+function savedSession() {
+	const s = S.ses;
+	if (!s || !Array.isArray(s.ids)) return null;
+	s.pos = s.ids.slice(0, s.pos).filter(id => IMAP[id]).length;
+	s.ids = s.ids.filter(id => IMAP[id]);
+	return s.pos < s.ids.length ? s : null;
+}
+function resume() { Ses = S.ses; showItem(Ses.vals); Ses.vals = null; }
+function showItem(vals) {
 	const id = Ses.ids[Ses.pos];
 	const item = IMAP[id];
-	view = { name: "item", item, vals: [], sel: 0, ms: new Set(), phase: "answer", res: null, self: {}, jr: {}, retry: id in Ses.first };
+	view = { name: "item", item, vals: vals || [], sel: 0, ms: new Set(), phase: "answer", res: null, self: {}, jr: {}, retry: id in Ses.first };
 	renderItem();
 }
 
 function renderItem() {
 	const v = view, it = v.item, done = v.phase === "result";
+	const refs = it.refs ? `<div class="refs">${it.refs.map(r => `<div><span>${esc(r.name)}</span><pre>${esc(r.code)}</pre></div>`).join("")}</div>` : "";
 	const code = it.code ? `<div class="codefill">${it.ctx ? `<div class="ctx">${esc(it.ctx)}</div>` : ""}${esc(it.code).replace(/⟦(\d+)⟧/g, (_, k) => slot(+k))}</div>` : "";
 	const opts = it.options ? `<div class="opts">${it.options.map((o, i) => {
 		const n = i + 1, on = it.kind === "ms" ? v.ms.has(n) : v.sel === n;
@@ -170,7 +183,7 @@ function renderItem() {
 	<div class="top"><span>Chapter ${it.ch} ${esc(ch.title)}</span><span class="page">프린트 ${esc(it.page)}</span>
 		<div class="bar"><i style="width:${100 * Ses.pos / Ses.ids.length}%"></i></div><span>${Ses.pos + 1} / ${Ses.ids.length}</span>
 		<button class="btn sm" id="quit">그만<kbd>Esc</kbd></button></div>
-	<div class="stem">${it.stem}</div>${code}${opts}${parts}${result}
+	<div class="stem">${it.stem}</div>${code}${refs}${opts}${parts}${result}
 	<div class="bottom"><div class="in">${foot}</div></div>`;
 
 	$("#quit").onclick = quit;
@@ -206,7 +219,11 @@ function whyHtml(r) {
 	if (r.stage === "compile") return `<span class="tag">컴파일 오류</span><code>${esc(r.line)}</code>`;
 	if (r.stage === "timeout") return `<span class="tag">실행 시간 초과</span>`;
 	if (r.stage === "crash") return `<span class="tag">실행 오류</span>`;
-	if (r.stage === "diff") return `<span class="tag">실행 결과 다름</span>기대 <code>${esc(r.exp)}</code> 실제 <code>${esc(r.got)}</code>`;
+	if (r.stage === "diff") {
+		const rows = l => l.map(x => `<div>${esc(x)}</div>`).join("");
+		return `<span class="tag">실행 결과 다름</span>${r.label ? `<span class="case">${esc(r.label)}</span>` : ""}
+			<div class="cmp"><span>정답 코드</span><div>${rows(r.exp)}</div><span>내 코드</span><div>${rows(r.got)}</div></div>`;
+	}
 	return "";
 }
 
@@ -250,19 +267,32 @@ function check() {
 function next() {
 	const v = view, st = status();
 	if (st !== "ok" && st !== "bad") return;
-	const id = v.item.id, ok = st === "ok";
-	if (!(id in Ses.first)) {
-		Ses.first[id] = ok;
-		record(id, ok);
-		if (!ok) Ses.ids.splice(Math.min(Ses.ids.length, Ses.pos + 4), 0, id);
-	}
-	Ses.pos++;
+	advance(v.item.id, st === "ok");
 	if (Ses.pos < Ses.ids.length) showItem(); else finish();
 }
-function quit() { Ses = null; home(); }
+function advance(id, ok) {
+	if (!(id in Ses.first)) {
+		Ses.first[id] = ok;
+		if (!ok) Ses.ids.splice(Math.min(Ses.ids.length, Ses.pos + 4), 0, id);
+		record(id, ok);   // record가 save()로 세션도 함께 저장한다
+	}
+	Ses.pos++;
+	save();
+}
+// 그만: 채점이 끝난 문항은 기록하고 넘기며, 답을 쓰던 문항은 입력한 값을 남긴다
+function quit() {
+	const v = view, st = v.phase === "result" ? status() : "";
+	if (v.phase === "result" && (st === "ok" || st === "bad")) advance(v.item.id, st === "ok");
+	else if (v.phase === "answer") { $$("input[data-k]").forEach(el => v.vals[+el.dataset.k] = el.value); Ses.vals = v.vals.slice(); }
+	if (Ses.pos >= Ses.ids.length) S.ses = null;
+	save();
+	Ses = null;
+	home();
+}
 
 function finish() {
 	view = { name: "done" };
+	S.ses = null; save();
 	const ids = Object.keys(Ses.first), ok = ids.filter(id => Ses.first[id]).length, miss = ids.filter(id => !Ses.first[id]);
 	const more = queue().length;
 	app().innerHTML = `<div class="done">

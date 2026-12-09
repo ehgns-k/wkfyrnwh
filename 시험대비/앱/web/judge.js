@@ -36,9 +36,11 @@ const Judge = {
 		if (r.stage === "ok") {
 			if (r.out === J.expect) res = { ok: true };
 			else {
-				const a = J.expect.split("\n"), b = r.out.split("\n");
-				let k = 0; while (k < a.length && a[k] === b[k]) k++;
-				res = { ok: false, stage: "diff", exp: a[k] || "(끝)", got: b[k] === undefined ? "(출력 없음)" : b[k] || "(빈 줄)" };
+				// 테스트 프로그램은 경우마다 "이름: 결과" 줄로 끝난다. 처음으로 결과가 다른 경우를 찾는다
+				const a = this.cases(J.expect), b = this.cases(r.out);
+				let k = 0; while (k < a.length && b[k] && a[k].label === b[k].label && a[k].lines.join("\n") === b[k].lines.join("\n")) k++;
+				const c = a[k] || { label: "", lines: [] }, d = b[k] || { label: "", lines: [] };
+				res = { ok: false, stage: "diff", label: c.label || d.label, exp: c.lines, got: d.lines.length ? d.lines : ["출력 없음"] };
 			}
 		} else if (r.stage === "compile") {
 			const line = (r.out || "").split("\n").find(l => /error|오류/i.test(l)) || (r.out || "").split("\n")[0] || "";
@@ -48,6 +50,16 @@ const Judge = {
 		else return out;
 		this.cache[ck] = res;
 		return Object.assign({ v: out.v }, res);
+	},
+	cases(out) {
+		const res = [], buf = [];
+		for (const line of out.replace(/\n$/, "").split("\n")) {
+			const m = line.match(/^([^:]{1,80}):\s*(.*)$/);
+			if (m && !/[가-힣]\.$/.test(line)) { res.push({ label: m[1].trim(), lines: buf.splice(0).concat(m[2] ? [m[2]] : []) }); }
+			else buf.push(line);
+		}
+		if (buf.length) res.push({ label: "", lines: buf.splice(0) });
+		return res;
 	},
 	refs(item) {
 		const r = {};

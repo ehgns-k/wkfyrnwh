@@ -140,6 +140,21 @@ const fakeHost = () => {
 	const due = await p.evaluate(id => Math.round((S.items[id].due - dayStart(dayKey())) / 864e5), mcId);
 	ok(due === 2, "시험 전날까지만", `${due}일 뒤`);
 
+	// 중간에 나가도 세션을 이어서 푼다
+	await p.evaluate(() => { S.items = {}; startSession(["M9", "b1", "P22"]); }); await wait();
+	await solve("M9"); await key("Enter");
+	await p.fill("input[data-k='0']", "*count == 0"); await key("Escape");
+	await p.reload(); await wait(200);
+	ok((await p.textContent(".start")).includes("이어서") && (await p.textContent(".start")).includes("2 / 3"), "홈: 이어서 2 / 3");
+	ok(await p.evaluate(() => S.items.M9 && S.items.M9.box === 1), "나가기 전 결과 기록");
+	await key("Enter");
+	ok(await cur() === "b1" && await p.inputValue("input[data-k='0']") === "*count == 0", "같은 문항, 입력 값 유지");
+	await p.evaluate(() => startSession(["M9"])); await wait();
+	ok((await p.$$eval(".refs span", e => e.map(x => x.textContent))).join() === "push,pop,peek", "참고 코드 표시");
+	await shot("refs");
+	await solve("M9"); await key("Escape");
+	ok(!(await p.textContent(".start")).includes("이어서"), "채점한 문항에서 나가면 다음으로 넘김, 끝이면 세션 없음");
+
 	// 예전 기록 형식: 시험일만 가져온다
 	await p.evaluate(m => localStorage.setItem(m.storageKey, JSON.stringify({ settings: { examDate: "2030-01-02" }, chapters: {} })), meta);
 	await p.reload(); await wait(200);

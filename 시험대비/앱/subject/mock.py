@@ -4,12 +4,15 @@
 
 MOCK = []
 
-def mc(ch, stem, options, answer, explain, killer=False):
-    MOCK.append(dict(kind="mc", ch=ch, stem=stem, options=options, answer=answer,
-                     explain=explain, killer=killer))
+from refs import QUEUE
 
-def wr(ch, stem, parts, explain, killer=False):
-    MOCK.append(dict(kind="wr", ch=ch, stem=stem, parts=parts, explain=explain, killer=killer))
+# refs: 문제 아래에 보여 줄 수업 함수 (refs.py의 CODE 이름)
+def mc(ch, stem, options, answer, explain, killer=False, refs=()):
+    MOCK.append(dict(kind="mc", ch=ch, stem=stem, options=options, answer=answer,
+                     explain=explain, killer=killer, refs=list(refs)))
+
+def wr(ch, stem, parts, explain, killer=False, refs=()):
+    MOCK.append(dict(kind="wr", ch=ch, stem=stem, parts=parts, explain=explain, killer=killer, refs=list(refs)))
 
 def P(label, type, accept=None, model=None):
     return dict(label=label, type=type, accept=accept or [], model=model)
@@ -32,7 +35,7 @@ for (int i = 0; i < count; i++)
     "`10 15 20 30`",
     "`15 10 20 30 25`",
     "`10 20 15 30 25`"],
-   1, "첫 삽입 후 `10 15 20 30`(`count = 4`)이다. 두 번째 삽입의 `index = 4`는 `count`와 같아 맨 뒤 삽입으로 허용되므로(`index > *count`만 거부) 25가 맨 뒤에 들어간다.")
+   1, "첫 삽입 후 `10 15 20 30`(`count = 4`)이다. 두 번째 삽입의 `index = 4`는 `count`와 같아 맨 뒤 삽입으로 허용되므로(`index > *count`만 거부) 25가 맨 뒤에 들어간다.", refs=["insertArray"])
 
 mc("03", """배열 삭제 함수의 반복문을 다음과 같이 잘못 작성하였다. 이때 생길 수 있는 문제로 옳은 것은?
 
@@ -48,18 +51,30 @@ for (int i = index; i < *count; i++) {
     "컴파일 오류가 발생한다."],
    2, "마지막 반복에서 `i = *count - 1`이면 `list[*count]`를 읽는다. `count`가 MAX이면 `list[MAX]`는 배열 범위 밖이다. 조건은 `i < *count - 1`이어야 한다.", killer=True)
 
-mc("04", """단순 연결 리스트의 특정 데이터 뒤 삽입 코드에서 두 줄의 순서를 다음과 같이 바꾸었다. 실행 결과로 옳은 것은?
+mc("04", """다음은 수업의 `insertAfterValue` 함수에서 두 줄(★)의 순서를 바꾼 것이다. 리스트 `10 → 20 → 30`에서 `insertAfterValue(head, 20, 25)`를 실행한 뒤 `printList(head)`를 실행한 출력으로 옳은 것은?
 
 ```c
-curr->next = newNode;
-newNode->next = curr->next;
+void insertAfterValue(struct Node *head, int target, int newData) {
+	Node* curr = head;
+	while (curr != NULL) {
+		if (curr->data == target) {
+			struct Node *newNode = malloc(sizeof(struct Node));
+			newNode->data = newData;
+			curr->next = newNode;          // ★
+			newNode->next = curr->next;    // ★
+			return;
+		}
+		curr = curr->next;
+	}
+	printf("%d 값을 가진 노드를 찾지 못했습니다.\\n", target);
+}
 ```""",
-   ["정상적으로 curr 뒤에 삽입된다.",
-    "newNode가 리스트의 맨 앞에 삽입된다.",
-    "newNode의 next가 자기 자신을 가리키고, 원래 curr 뒤의 노드들에 접근할 수 없게 된다.",
-    "curr가 리스트에서 삭제된다.",
-    "컴파일 오류가 발생한다."],
-   3, "첫 줄에서 `curr->next`가 이미 newNode로 바뀌었으므로 둘째 줄은 `newNode->next = newNode`가 된다. 원래 다음 노드의 주소를 잃는다. 새 노드 쪽을 먼저 연결해야 한다.", killer=True)
+   ["`10 20 25 30`",
+    "`10 20 25`",
+    "`10 20 25 25 25 …`처럼 25가 끝없이 출력된다.",
+    "`10 25 20 30`",
+    "`10 20 30`"],
+   3, "첫 줄 뒤 `curr->next`는 이미 newNode이므로 둘째 줄은 `newNode->next = newNode`가 된다. 25가 자기 자신을 가리키므로 printList는 NULL을 만나지 못하고 25를 계속 출력한다. 원래 20 뒤에 있던 30은 주소를 잃는다. `10 20 25`로 끝나려면 `newNode->next`가 NULL이어야 한다.", killer=True, refs=["단순.printList"])
 
 mc("04", """리스트가 `10 → 20 → 30`일 때 수업 코드의 `deleteNode(&head, 10)`을 실행한다. 10을 찾았을 때 실행되는 코드로 옳은 것은?""",
    ["`prev->next = curr->next;`",
@@ -67,7 +82,7 @@ mc("04", """리스트가 `10 → 20 → 30`일 때 수업 코드의 `deleteNode(
     "`*head = NULL;`",
     "`prev = curr;`",
     "`*head = curr->next;`"],
-   5, "첫 노드에서 찾았으므로 `prev`는 아직 NULL이다. 이 경우 head 자체를 다음 노드로 옮겨야 하므로 `*head = curr->next;`를 실행한 뒤 `free(curr)`를 한다.")
+   5, "첫 노드에서 찾았으므로 `prev`는 아직 NULL이다. 이 경우 head 자체를 다음 노드로 옮겨야 하므로 `*head = curr->next;`를 실행한 뒤 `free(curr)`를 한다.", refs=["단순.deleteNode"])
 
 mc("04", """head를 사용하는 원형 연결 리스트(노드 1개 이상)의 출력 코드를 do-while 대신 다음과 같이 작성하였다. 출력 결과로 옳은 것은?
 
@@ -125,7 +140,7 @@ printf("%d", top);
     "`50 50 3`",
     "`60 50 5`",
     "`50 40 4`"],
-   2, "다섯 번째 push 후 `top = 4 = MAX - 1`이므로 60은 \"스택이 가득 찼습니다.\"를 출력하고 들어가지 않는다. pop은 50을 반환하며 `top`이 3이 되고, peek는 `top`을 바꾸지 않고 40을 반환한다.", killer=True)
+   2, "다섯 번째 push 후 `top = 4 = MAX - 1`이므로 60은 \"스택이 가득 찼습니다.\"를 출력하고 들어가지 않는다. pop은 50을 반환하며 `top`이 3이 되고, peek는 `top`을 바꾸지 않고 40을 반환한다.", killer=True, refs=["push", "pop", "peek"])
 
 mc("05", """배열로 구현한 스택에 대한 설명으로 옳은 것을 **모두** 고른 것은?
 
@@ -138,11 +153,11 @@ mc("05", """배열로 구현한 스택에 대한 설명으로 옳은 것을 **�
 
 mc("06", """`MAX = 5`인 원형 큐에서 `front = 2`, `rear = 4`이다. 큐에 들어 있는 원소의 개수는?""",
    ["1개", "2개", "3개", "4개", "5개"],
-   2, "front는 첫 원소의 바로 앞 칸을 가리킨다. 원소는 인덱스 3, 4에 있으므로 2개이다.", killer=True)
+   2, "front는 첫 원소의 바로 앞 칸을 가리킨다. 원소는 인덱스 3, 4에 있으므로 2개이다.", killer=True, refs=QUEUE)
 
 mc("06", """`MAX = 5`인 원형 큐에서 `front = 3`, `rear = 2`일 때의 상태로 옳은 것은?""",
    ["공백 상태이다.", "원소가 1개 있다.", "포화 상태이다.", "원소가 3개 있다.", "잘못된 상태이다."],
-   3, "`(rear + 1) % MAX = 3 = front`이므로 포화 상태이다. 원형 큐는 MAX - 1 = 4개가 들어 있을 때 포화이다.", killer=True)
+   3, "`(rear + 1) % MAX = 3 = front`이므로 포화 상태이다. 원형 큐는 MAX - 1 = 4개가 들어 있을 때 포화이다.", killer=True, refs=QUEUE)
 
 mc("07", r"""다음 이진 트리의 루트로 `func(root)`를 호출하였다. 출력 결과로 옳은 것은?
 
@@ -172,13 +187,23 @@ void func(Node* root) {
     "`8 3 1 6 4 7 10 14 13`"],
    2, "오른쪽 → 루트 → 왼쪽 순서이므로 **중위 순회를 거꾸로** 한 것이다. 이진 탐색 트리의 중위 순회는 오름차순이므로 결과는 내림차순이다. ①은 중위, ⑤는 전위 순회이다.")
 
-mc("07", """13번 트리는 이진 탐색 트리이다. 수업 코드(자식이 2개이면 오른쪽 서브트리의 최솟값으로 대체)로 3을 삭제한 뒤 전위 순회한 결과는?""",
+mc("07", r"""다음 이진 탐색 트리에서 수업 코드(자식이 2개이면 오른쪽 서브트리의 최솟값으로 대체)로 3을 삭제한 뒤 전위 순회한 결과는?
+
+```
+          8
+        /   \
+       3     10
+      / \      \
+     1   6      14
+        / \    /
+       4   7  13
+```""",
    ["8 4 1 6 7 10 14 13",
     "8 1 6 4 7 10 14 13",
     "8 6 1 4 7 10 14 13",
     "8 4 6 1 7 10 14 13",
     "8 7 1 6 4 10 14 13"],
-   1, "3의 오른쪽 서브트리(6, 4, 7)의 최솟값은 4이다. 3의 자리에 4를 넣고, 오른쪽 서브트리에서 원래의 4(리프)를 삭제한다.", killer=True)
+   1, "3의 오른쪽 서브트리(6, 4, 7)의 최솟값은 4이다. 3의 자리에 4를 넣고, 오른쪽 서브트리에서 원래의 4(리프)를 삭제한다.", killer=True, refs=["BST.deleteNode", "BST.findMin"])
 
 mc("07", """이진 트리의 종류에 대한 설명으로 옳은 것은?""",
    ["포화 이진 트리는 완전 이진 트리이다.",
@@ -326,7 +351,7 @@ printList(head);
 ```""",
    [P("`insertAfterValue(head, 40, 45)`가 출력하는 메시지", "kw", ["찾지못"], "40 값을 가진 노드를 찾지 못했습니다."),
     P("`printList`의 출력", "seq", ["15 5 35"])],
-   "맨 앞 삽입 세 번으로 `25 15 5`, 5 뒤에 35를 넣어 `25 15 5 35`가 된다. 40은 없으므로 메시지만 출력한다. 25를 삭제하면 `15 5 35`이다.")
+   "맨 앞 삽입 세 번으로 `25 15 5`, 5 뒤에 35를 넣어 `25 15 5 35`가 된다. 40은 없으므로 메시지만 출력한다. 25를 삭제하면 `15 5 35`이다.", refs=["단순.insertFront", "단순.insertAfterValue", "단순.deleteNode", "단순.printList"])
 
 wr("04", """이중 연결 리스트에서 `curr` 노드 뒤(중간)에 `newNode`를 삽입하는 코드 4줄을 올바른 순서로 쓰시오.""",
    [P("코드 4줄", "self", model="newNode->prev = curr;\nnewNode->next = curr->next;\ncurr->next->prev = newNode;\ncurr->next = newNode;")],
@@ -342,7 +367,7 @@ enqueue(E); enqueue(F); enqueue(G);
    [P("마지막 연산 후 front", "num", ["2"]),
     P("마지막 연산 후 rear", "num", ["1"]),
     P("enqueue(G)의 결과", "kw", ["실패", "가득", "포화", "못"], "큐가 가득 차서 삽입하지 못한다.")],
-   "A ~ D 삽입 후 rear = 4, dequeue 두 번으로 front = 2. E는 (4+1)%5 = 0, F는 1에 들어간다. G는 (1+1)%5 = 2 = front이므로 포화 상태가 되어 삽입하지 못한다.", killer=True)
+   "A ~ D 삽입 후 rear = 4, dequeue 두 번으로 front = 2. E는 (4+1)%5 = 0, F는 1에 들어간다. G는 (1+1)%5 = 2 = front이므로 포화 상태가 되어 삽입하지 못한다.", killer=True, refs=QUEUE)
 
 wr("07", """어떤 이진 트리의 순회 결과가 다음과 같다.
 
@@ -364,7 +389,7 @@ wr("07", """어떤 이진 트리의 순회 결과가 다음과 같다.
 wr("07", """빈 이진 탐색 트리에 `40, 20, 60, 10, 30, 50, 70, 35`를 차례로 삽입하였다.""",
    [P("35를 탐색할 때 비교하는 노드의 순서", "seq", ["40 20 30 35"]),
     P("수업 코드로 20을 삭제한 뒤의 전위 순회", "seq", ["40 30 10 35 60 50 70"])],
-   "20은 자식이 2개이므로 오른쪽 서브트리(30, 35)의 최솟값 30으로 데이터를 바꾼다. 그 다음 오른쪽 서브트리에서 30을 삭제하는데, 30은 오른쪽 자식 35만 있으므로 35가 그 자리로 올라온다.", killer=True)
+   "20은 자식이 2개이므로 오른쪽 서브트리(30, 35)의 최솟값 30으로 데이터를 바꾼다. 그 다음 오른쪽 서브트리에서 30을 삭제하는데, 30은 오른쪽 자식 35만 있으므로 35가 그 자리로 올라온다.", killer=True, refs=["searchNode", "BST.deleteNode", "BST.findMin"])
 
 wr("07", """빈 AVL 트리에 `10, 20, 30, 40, 50`을 차례로 삽입하였다.""",
    [P("두 번째 회전의 기준 노드", "num", ["30"]),
@@ -448,10 +473,10 @@ void quickSort(int arr[], int low, int high) {
 
 partition은 원소가 2개 이상인 영역에서만 호출된다: [0, 5], [0, 2], [1, 2], [4, 5]로 **4번**.""", killer=True)
 
-mc("09", "퀵 정렬(수업 코드 기준)에 대한 설명으로 옳지 **않은** 것은?",
-   ["partition이 끝나면 피벗의 최종 위치만 확정되고, 양쪽 영역은 아직 정렬되지 않았을 수 있다.",
+mc("09", "퀵 정렬(마지막 원소를 피벗으로 하는 수업의 로무토 파티션)에 대한 설명으로 옳지 **않은** 것은?",
+   ["피벗을 기준으로 두 영역으로 나눈 뒤 각 영역을 같은 방법으로 재귀 정렬하는 분할 정복 방식이다.",
     "마지막 원소를 피벗으로 쓰면 이미 정렬된 배열에서 분할이 한쪽으로 치우쳐 O(n²)이 된다.",
-    "별도의 정렬용 배열 없이 배열 안에서 교환하는 제자리 정렬이다.",
-    "같은 값을 가진 원소들의 상대적 순서가 유지되는 안정 정렬이다.",
-    "분할된 각 영역의 정렬이 끝나면 별도의 병합 과정 없이 전체 정렬이 끝난다."],
-   4, "퀵 정렬은 떨어진 위치의 원소를 교환하므로 **불안정 정렬**이다. 프린트에서 안정 정렬로 소개한 것은 버블 정렬과 삽입 정렬이다.")
+    "교환 과정에서 값이 같은 원소들의 상대적 순서가 바뀔 수 있다.",
+    "partition이 한 번 끝나면 피벗의 왼쪽 영역은 이미 오름차순으로 정렬되어 있다.",
+    "정렬용 배열을 따로 만들지 않지만 재귀 호출을 위한 스택 공간은 필요하다."],
+   4, "partition이 끝나면 **피벗의 위치만** 확정된다. 왼쪽에는 피벗보다 작은 원소가 모여 있을 뿐 정렬된 것은 아니다(p.41). 예: `[6, 2, 5, 1, 3, 4]` → `2 1 3 4 5 6`에서 왼쪽 영역 `2 1 3`은 정렬되지 않았다.")

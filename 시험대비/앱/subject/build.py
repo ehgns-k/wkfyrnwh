@@ -9,8 +9,9 @@ from config import APP, MANUSCRIPT, CLASS_CODE, META, CODE_LANG, CHAPTERS
 from studykit import blanks, questions, csource, judgekit, output
 from studykit.markdown import Html
 from mock import MOCK
+import mock2  # 모의고사 2회 문항을 MOCK 뒤에 붙인다
 from practice import CH, MC, KILLER, PARTS, STEM, BLANK_ALT
-from refs import REWORD, CTX
+from refs import REWORD, CTX, CODE, REFS
 from judge_tests import J, HEAD
 from items import ITEMS
 
@@ -26,7 +27,13 @@ assert len(qtext) == 40 and len(etext) == 40, (len(qtext), len(etext))
 def context(qid, code, answers):
     return src.context(*CTX[qid], code, answers) if qid in CTX else None
 
-QB = questions.QuestionBank(H, REWORD, context, None, judged=J.keys(), lang=CODE_LANG)
+# 문제 아래에 보여 줄 수업 함수
+def refs(qid):
+    names = MOCK[int(qid[1:]) - 1]["refs"] if qid[0] == "M" else REFS.get(qid, [])
+    bare = lambda c: "\n".join(l for l in c.split("\n") if l.strip() and not l.strip().startswith("//"))   # 주석 줄, 빈 줄 제외
+    return [{"name": CODE[n][2], "code": bare(src.function(*CODE[n]))} for n in names] or None
+
+QB = questions.QuestionBank(H, REWORD, context, refs, judged=J.keys(), lang=CODE_LANG)
 for n in range(1, 41):
     t = qtext[n].strip().rstrip("-").strip()
     t = t.replace("9번 문제의", "이중 연결 리스트 중간 삽입 코드").replace("15번 트리를", "앞 문제의 트리를")
@@ -72,7 +79,7 @@ def question_item(qid, sel):
     q = dict(QMAP[qid])
     item = {k: q[k] for k in ("id", "ch", "kind", "stem", "explain")}
     if sel.get("stem"): item["stem"] = H(sel["stem"])
-    for k in ("options", "answer", "code", "ctx"):
+    for k in ("options", "answer", "code", "ctx", "refs"):
         if k in q: item[k] = q[k]
     if "parts" in q:
         parts = [dict(p) for p in q["parts"]]

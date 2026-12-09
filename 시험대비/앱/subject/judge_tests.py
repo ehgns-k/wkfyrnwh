@@ -36,20 +36,20 @@ void deleteArray(int list[], int* count, int index) {
 
 struct Box { int list[5]; int guard; };
 static void show(const char* t, struct Box* b, int count) {
-    printf("%s: 칸", t);
+    printf("%s: list =", t);
     for (int i = 0; i < 5; i++) printf(" %d", b->list[i]);
-    printf(" / count %d\n", count);
+    printf(", count = %d\n", count);
 }
 int main(void) {
     struct Box b = { {10, 20, 30, 40, 50}, 999 };
     int c = 5;
-    deleteArray(b.list, &c, 0); show("0번 삭제", &b, c);
-    deleteArray(b.list, &c, 3); show("마지막 삭제", &b, c);
-    deleteArray(b.list, &c, 3); show("index == count", &b, c);
-    deleteArray(b.list, &c, -1); show("음수 위치", &b, c);
-    deleteArray(b.list, &c, 1); show("가운데 삭제", &b, c);
-    deleteArray(b.list, &c, 0); deleteArray(b.list, &c, 0); show("모두 삭제", &b, c);
-    deleteArray(b.list, &c, 0); show("빈 배열", &b, c);
+    deleteArray(b.list, &c, 0); show("deleteArray(list, &count, 0) · 0번 삭제", &b, c);
+    deleteArray(b.list, &c, 3); show("deleteArray(list, &count, 3) · 마지막 삭제", &b, c);
+    deleteArray(b.list, &c, 3); show("deleteArray(list, &count, 3) · index == count", &b, c);
+    deleteArray(b.list, &c, -1); show("deleteArray(list, &count, -1) · 음수 위치", &b, c);
+    deleteArray(b.list, &c, 1); show("deleteArray(list, &count, 1) · 가운데 삭제", &b, c);
+    deleteArray(b.list, &c, 0); deleteArray(b.list, &c, 0); show("deleteArray(list, &count, 0) · 모두 삭제", &b, c);
+    deleteArray(b.list, &c, 0); show("deleteArray(list, &count, 0) · 빈 배열", &b, c);
     return 0;
 }
 """, same={3: ["i + 1 < *count", "i <= *count - 2"], 2: ["index > *count - 1"], 1: ["!*count", "*count <= 0"]},
@@ -91,11 +91,11 @@ static void show(const char* t, Node* h) {
 }
 int main(void) {
     Node* head = NULL;
-    insertFront(&head, 10); show("앞 삽입 10", head);
-    insertFront(&head, 20); insertFront(&head, 30); show("앞 삽입 20 30", head);
-    insertAfterValue(head, 20, 25); show("20 뒤에 25", head);
-    insertAfterValue(head, 10, 5); show("10 뒤에 5", head);
-    insertAfterValue(head, 99, 1); show("없는 값", head);
+    insertFront(&head, 10); show("insertFront(&head, 10) · 앞 삽입 10", head);
+    insertFront(&head, 20); insertFront(&head, 30); show("insertFront(&head, 30) · 앞 삽입 20 30", head);
+    insertAfterValue(head, 20, 25); show("insertAfterValue(head, 20, 25) · 20 뒤에 25", head);
+    insertAfterValue(head, 10, 5); show("insertAfterValue(head, 10, 5) · 10 뒤에 5", head);
+    insertAfterValue(head, 99, 1); show("insertAfterValue(head, 99, 1) · 없는 값", head);
     return 0;
 }
 """, same={6: ["struct Node *next"], 7: ["sizeof(struct Node)", "sizeof(*newNode)", "sizeof *newNode"]},
@@ -167,10 +167,10 @@ static void show(const char* t, Node* tail) {
 }
 int main(void) {
     Node* tail = NULL;
-    insertLast(&tail, 10); show("10 삽입", tail);
-    insertLast(&tail, 20); insertLast(&tail, 30); show("20 30 삽입", tail);
-    deleteValue(&tail, 30); show("마지막 30 삭제", tail);
-    insertLast(&tail, 40); show("40 삽입", tail);
+    insertLast(&tail, 10); show("insertLast(&tail, 10) · 10 삽입", tail);
+    insertLast(&tail, 20); insertLast(&tail, 30); show("insertLast(&tail, 30) · 20 30 삽입", tail);
+    deleteValue(&tail, 30); show("deleteValue(&tail, 30) · 마지막 30 삭제", tail);
+    insertLast(&tail, 40); show("insertLast(&tail, 40) · 40 삽입", tail);
     return 0;
 }
 """, same={13: ["head != curr"], 15: ["(*tail)->next"], 16: ["(*tail) = newNode"], 17: ["(*tail) = prev"]},
@@ -219,9 +219,9 @@ static void show(const char* t, Node* head) {
 int main(void) {
     Node* head = mk(20);
     Node* b = mk(40); head->next = b; b->prev = head;
-    insertFront(&head, mk(10)); show("앞에 10", head);
-    insertAfter(head->next, mk(30)); show("20 뒤에 30", head);
-    deleteMiddle(head->next->next); show("30 삭제", head);
+    insertFront(&head, mk(10)); show("insertFront(&head, mk(10)) · 앞에 10", head);
+    insertAfter(head->next, mk(30)); show("insertAfter(head->next, mk(30)) · 20 뒤에 30", head);
+    deleteMiddle(head->next->next); show("deleteMiddle(head->next->next) · 30 삭제", head);
     return 0;
 }
 """, same={18: ["(**head).prev", "newNode->next->prev"], 19: ["newNode->next->prev"], 20: ["newNode->prev->next"]},
@@ -507,7 +507,7 @@ int main(void) {
 # ---------- Chapter 09 정렬 ----------
 J["b52"] = dict(blanks=list(range(52, 61)), src=r"""
 int cmp;
-static void show(const char* t, int arr[], int n) { printf("%s:", t); for (int k = 0; k < n; k++) printf(" %d", arr[k]); printf(" / 비교 %d\n", cmp); }
+static void show(const char* t, int arr[], int n) { printf("%s:", t); for (int k = 0; k < n; k++) printf(" %d", arr[k]); printf(", 비교 %d번\n", cmp); }
 
 void selection(int arr[], int n) {
     cmp = 0;
@@ -590,16 +590,16 @@ void insertArray(int list[], int* count, int value, int index) {
     list[index] = value;
     @p3@;
 }
-static void show(const char* t, int l[], int c) { printf("%s:", t); for (int k = 0; k < MAX; k++) printf(" %d", l[k]); printf(" / count %d\n", c); }
+static void show(const char* t, int l[], int c) { printf("%s:", t); printf(" list ="); for (int k = 0; k < MAX; k++) printf(" %d", l[k]); printf(", count = %d\n", c); }
 int main(void) {
     int l[MAX] = {0}; int c = 0;
-    insertArray(l, &c, 10, 0); show("빈 배열에 10", l, c);
-    insertArray(l, &c, 30, 1); show("끝(index == count)에 30", l, c);
-    insertArray(l, &c, 20, 1); show("가운데에 20", l, c);
-    insertArray(l, &c, 5, 0); show("맨 앞에 5", l, c);
-    insertArray(l, &c, 9, 6); show("범위 밖", l, c);
-    insertArray(l, &c, 40, 4); show("끝에 40", l, c);
-    insertArray(l, &c, 50, 0); show("가득 참", l, c);
+    insertArray(l, &c, 10, 0); show("insertArray(list, &count, 10, 0) · 빈 배열에 10", l, c);
+    insertArray(l, &c, 30, 1); show("insertArray(list, &count, 30, 1) · 끝(index == count)에 30", l, c);
+    insertArray(l, &c, 20, 1); show("insertArray(list, &count, 20, 1) · 가운데에 20", l, c);
+    insertArray(l, &c, 5, 0); show("insertArray(list, &count, 5, 0) · 맨 앞에 5", l, c);
+    insertArray(l, &c, 9, 6); show("insertArray(list, &count, 9, 6) · 범위 밖", l, c);
+    insertArray(l, &c, 40, 4); show("insertArray(list, &count, 40, 4) · 끝에 40", l, c);
+    insertArray(l, &c, 50, 0); show("insertArray(list, &count, 50, 0) · 가득 참", l, c);
     return 0;
 }
 """, same={0: ["*count >= MAX"], 2: ["i > index - 1"]},
@@ -634,10 +634,10 @@ static void show(const char* t, Node* h) { printf("%s:", t); for (int k = 0; h !
 int main(void) {
     Node* head = NULL;
     for (int v = 50; v >= 10; v -= 10) { Node* n = (Node*)malloc(sizeof(Node)); n->data = v; n->next = head; head = n; }
-    deleteNode(&head, 10); show("첫 노드 10 삭제", head);
-    deleteNode(&head, 30); show("가운데 30 삭제", head);
-    deleteNode(&head, 50); show("마지막 50 삭제", head);
-    deleteNode(&head, 99); show("없는 값", head);
+    deleteNode(&head, 10); show("deleteNode(&head, 10) · 첫 노드 10 삭제", head);
+    deleteNode(&head, 30); show("deleteNode(&head, 30) · 가운데 30 삭제", head);
+    deleteNode(&head, 50); show("deleteNode(&head, 50) · 마지막 50 삭제", head);
+    deleteNode(&head, 99); show("deleteNode(&head, 99) · 없는 값", head);
     return 0;
 }
 """, same={0: ["curr == *head"], 4: ["curr = prev->next"]},
@@ -820,9 +820,9 @@ static void show(const char* t, Node* tail) {
 }
 int main(void) {
     Node* tail = NULL;
-    insertLast(&tail, 10); show("10", tail);
-    insertLast(&tail, 20); show("20", tail);
-    insertLast(&tail, 30); show("30", tail);
+    insertLast(&tail, 10); show("insertLast(&tail, 10) · 10", tail);
+    insertLast(&tail, 20); show("insertLast(&tail, 20) · 20", tail);
+    insertLast(&tail, 30); show("insertLast(&tail, 30) · 30", tail);
     return 0;
 }
 """, same={0: ["(*tail)->next = newNode", "newNode->next = *tail"], 2: ["*tail = (*tail)->next"]},
@@ -845,19 +845,19 @@ void deleteArray(int list[], int* count, int index) {
 }
 struct Box { int list[5]; int guard; };
 static void show(const char* t, struct Box* b, int count) {
-    printf("%s: 칸", t);
+    printf("%s: list =", t);
     for (int i = 0; i < 5; i++) printf(" %d", b->list[i]);
-    printf(" / count %d\n", count);
+    printf(", count = %d\n", count);
 }
 int main(void) {
     struct Box b = { {10, 20, 30, 40, 50}, 999 };
     int c = 5;
-    deleteArray(b.list, &c, 0); show("0번 삭제", &b, c);
-    deleteArray(b.list, &c, 3); show("마지막 삭제", &b, c);
-    deleteArray(b.list, &c, 3); show("index == count", &b, c);
-    deleteArray(b.list, &c, 1); show("가운데 삭제", &b, c);
-    deleteArray(b.list, &c, 0); deleteArray(b.list, &c, 0); show("모두 삭제", &b, c);
-    deleteArray(b.list, &c, 0); show("빈 배열", &b, c);
+    deleteArray(b.list, &c, 0); show("deleteArray(list, &count, 0) · 0번 삭제", &b, c);
+    deleteArray(b.list, &c, 3); show("deleteArray(list, &count, 3) · 마지막 삭제", &b, c);
+    deleteArray(b.list, &c, 3); show("deleteArray(list, &count, 3) · index == count", &b, c);
+    deleteArray(b.list, &c, 1); show("deleteArray(list, &count, 1) · 가운데 삭제", &b, c);
+    deleteArray(b.list, &c, 0); deleteArray(b.list, &c, 0); show("deleteArray(list, &count, 0) · 모두 삭제", &b, c);
+    deleteArray(b.list, &c, 0); show("deleteArray(list, &count, 0) · 빈 배열", &b, c);
     return 0;
 }
 """, same={0: ["!*count"], 1: ["*count <= index"], 3: ["*count = *count - 1"]},
@@ -880,7 +880,7 @@ void selection(int arr[], int n) {
         @p2@ = temp;
     }
 }
-static void show(const char* t, int arr[], int n) { printf("%s:", t); for (int k = 0; k < n; k++) printf(" %d", arr[k]); printf(" / 비교 %d\n", cmp); }
+static void show(const char* t, int arr[], int n) { printf("%s:", t); for (int k = 0; k < n; k++) printf(" %d", arr[k]); printf(", 비교 %d번\n", cmp); }
 int main(void) {
     int a[] = {6, 2, 8, 1, 4}; selection(a, 5); show("6 2 8 1 4", a, 5);
     int b[] = {5, 4, 3, 2, 1}; selection(b, 5); show("5 4 3 2 1", b, 5);
