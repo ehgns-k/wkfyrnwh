@@ -889,3 +889,44 @@ int main(void) {
 }
 """, same={1: ["arr[minIdx] > arr[j]", "arr[j] <= arr[minIdx]"]},
     wrong={0: ["i"], 1: ["arr[j] > arr[minIdx]"], 2: ["arr[i]"]})
+
+J["M31"] = dict(parts=[0, 1, 2, 3, 4, 5], src=r"""
+int calls;
+void swap(int* a, int* b) { int temp = *a; *a = *b; *b = temp; }
+static void show(const char* t, int arr[], int n) { printf("%s:", t); for (int k = 0; k < n; k++) printf(" %d", arr[k]); printf("\n"); }
+int A[16], N;
+int partition(int arr[], int low, int high) {
+    calls++;
+    int pivot = arr[high];
+    int i = @p0@;
+    for (int j = low; @p1@; j++) {
+        if (@p2@) {
+            i++;
+            swap(&arr[i], &arr[j]);
+        }
+    }
+    swap(@p3@, &arr[high]);
+    printf("partition(%d, %d) -> %d,", low, high, i + 1); show("", A, N);
+    return i + 1;
+}
+void quickSort(int arr[], int low, int high) {
+    if (@p4@) {
+        int p = partition(arr, low, high);
+        quickSort(arr, low, p - 1);
+        quickSort(arr, @p5@, high);
+    }
+}
+static void run(const int* src, int n) {
+    N = n; calls = 0; for (int k = 0; k < n; k++) A[k] = src[k];
+    quickSort(A, 0, n - 1); printf("호출 %d,", calls); show(" 결과", A, n);
+}
+int main(void) {
+    int a[] = {7, 2, 9, 4, 1, 5}; run(a, 6);
+    int b[] = {6, 2, 5, 1, 3, 4}; run(b, 6);
+    int c[] = {1, 2, 3, 4, 5}; run(c, 5);
+    int d[] = {3, 1, 3, 2, 3, 1, 2}; run(d, 7);
+    int e[] = {9}; run(e, 1);
+    return 0;
+}
+""", same={1: ["j <= high - 1", "j <= high"], 2: ["pivot > arr[j]"], 3: ["arr + i + 1", "&arr[1 + i]"], 4: ["high > low", "low + 1 <= high"], 5: ["1 + p"]},
+    wrong={0: ["-1", "low"], 2: ["arr[j] <= pivot", "arr[j] > pivot"], 3: ["&arr[i]"], 4: ["low <= high"], 5: ["p"]})

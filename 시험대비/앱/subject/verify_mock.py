@@ -145,3 +145,14 @@ if __name__ == "__main__":
     print("M30 sel", rows, cmp)
     # M25
     print("M25", cq(["A", "B", "C", "D", "X", "X", "E", "F", "G"], 5))
+    # M31
+    a = [7, 2, 9, 4, 1, 5]; log = []
+    def part(lo, hi):
+        piv, i = a[hi], lo - 1
+        for j in range(lo, hi):
+            if a[j] < piv: i += 1; a[i], a[j] = a[j], a[i]
+        a[i + 1], a[hi] = a[hi], a[i + 1]; log.append((lo, hi, i + 1, list(a))); return i + 1
+    def qs(lo, hi):
+        if lo < hi: p = part(lo, hi); qs(lo, p - 1); qs(p + 1, hi)
+    qs(0, 5)
+    print("M31 first", J(log[0][3]), "ret", log[0][2], "calls", len(log), J(a))
