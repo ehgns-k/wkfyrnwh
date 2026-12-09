@@ -133,10 +133,11 @@ const fakeHost = () => {
 	await key("Escape");
 
 	// 시험일: 복습 간격이 시험 전날을 넘지 않는다
-	await p.evaluate(() => { S.examDate = addDays(dayKey(), 3); S.items = {}; startSession(["P20"]); }); await wait();
-	await solve("P20");
-	await p.evaluate(() => { S.items.P20 = { box: 2, n: 1, miss: 0 }; }); await key("Enter");
-	const due = await p.evaluate(() => Math.round((S.items.P20.due - dayStart(dayKey())) / 864e5));
+	const mcId = await p.evaluate(() => D.items.find(i => i.kind === "mc").id);
+	await p.evaluate(id => { S.examDate = addDays(dayKey(), 3); S.items = {}; startSession([id]); }, mcId); await wait();
+	await solve(mcId);
+	await p.evaluate(id => { S.items[id] = { box: 2, n: 1, miss: 0 }; }, mcId); await key("Enter");
+	const due = await p.evaluate(id => Math.round((S.items[id].due - dayStart(dayKey())) / 864e5), mcId);
 	ok(due === 2, "시험 전날까지만", `${due}일 뒤`);
 
 	// 예전 기록 형식: 시험일만 가져온다

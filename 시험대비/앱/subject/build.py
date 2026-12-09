@@ -84,6 +84,7 @@ def question_item(qid, sel):
             item["jslot"] = {str(i): "p%d" % i for i in J[qid]["parts"]}
         drop = set(sel.get("drop", []))
         item["parts"] = [p for i, p in enumerate(parts) if i not in drop]
+        for p, lab in zip(item["parts"], sel.get("labels", [])): p["label"] = lab
     return item
 
 # ---------- 핵심 문항 ----------

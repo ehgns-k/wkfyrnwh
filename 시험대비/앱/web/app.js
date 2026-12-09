@@ -47,6 +47,7 @@ function save() {
    처음 푼 결과만 기록한다. 맞히면 1 → 3 → 7일 뒤, 틀리면 다음 날. 간격은 시험 전날을 넘지 않는다.
    box 2 이상(서로 다른 날 두 번 연속 맞힘)이면 익힌 것으로 본다. */
 const IVL = [1, 3, 7];
+const SES = 12;   // 한 번에 푸는 문항 수
 function record(id, ok) {
 	const r = S.items[id] || { box: 0, n: 0, miss: 0 };
 	r.n++; r.at = Date.now(); r.last = ok;
@@ -106,7 +107,7 @@ function home() {
 			<span class="v">${l} / ${n}</span><span class="v muted">${d ? `복습 ${d}` : nw ? `새 ${nw}` : ""}</span></button>`;
 	}).join("")}</div>
 	<div class="foot"><span class="grow"></span><button class="btn sm" id="reset">기록 초기화</button></div>`;
-	$("#go").onclick = () => startSession(q.length ? q.slice(0, 10) : weakest().slice(0, 10));
+	$("#go").onclick = () => startSession(q.length ? q.slice(0, SES) : weakest().slice(0, SES));
 	$$(".ch").forEach(b => b.onclick = () => { const cq = queue(b.dataset.ch); startSession(cq.length ? cq : CHMAP[b.dataset.ch].items.slice()); });
 	$("#exam").onchange = e => { if (e.target.value) { S.examDate = e.target.value; save(); home(); } };
 	$("#reset").onclick = () => { if (confirm("학습 기록을 모두 지울까요?")) { S = Object.assign(fresh(), { examDate: S.examDate }); save(); home(); } };
@@ -269,10 +270,10 @@ function finish() {
 		${miss.length ? `<div class="sub">틀린 문항 (내일 다시)</div><div class="missed">${miss.map(id => { const it = IMAP[id]; return `<div>Chapter ${it.ch} · 프린트 ${esc(it.page)} · ${esc(it.stem.replace(/<[^>]+>/g, "").slice(0, 60))}</div>`; }).join("")}</div>` : ""}
 	</div>
 	<div class="bottom"><div class="in"><span class="grow"></span><button class="btn" id="home">홈<kbd>Esc</kbd></button>
-		${more ? `<button class="btn primary" id="more">계속 ${Math.min(10, more)}문항<kbd>Enter</kbd></button>` : ""}</div></div>`;
+		${more ? `<button class="btn primary" id="more">계속 ${Math.min(SES, more)}문항<kbd>Enter</kbd></button>` : ""}</div></div>`;
 	$("#home").onclick = home;
 	const m = $("#more");
-	if (m) { m.onclick = () => startSession(queue().slice(0, 10)); m.focus(); } else $("#home").focus();
+	if (m) { m.onclick = () => startSession(queue().slice(0, SES)); m.focus(); } else $("#home").focus();
 }
 
 /* ---------- 키 ---------- */
