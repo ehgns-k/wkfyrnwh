@@ -277,8 +277,14 @@ function finish() {
 }
 
 /* ---------- 키 ---------- */
+// 전체 화면: F11, 입력 칸 밖에서는 F (실행 파일 안에서만)
+const fullscreen = () => { if (host) host.postMessage("fullscreen"); };
+window.addEventListener("keydown", e => {
+	const t = e.target, typing = t && t.tagName === "INPUT";
+	const isF = e.code === "KeyF" && !typing && !e.ctrlKey && !e.altKey && !e.metaKey;
+	if (e.key === "F11" || isF) { e.preventDefault(); e.stopImmediatePropagation(); fullscreen(); }
+}, true);
 document.addEventListener("keydown", e => {
-	if (e.key === "F11") { e.preventDefault(); if (host) host.postMessage("fullscreen"); return; }
 	if (!view) return;
 	const t = e.target, inInput = t.tagName === "INPUT" && t.type !== "date";
 	if (view.name === "home") {

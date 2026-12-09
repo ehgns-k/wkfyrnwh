@@ -150,6 +150,8 @@ const fakeHost = () => {
 	p2.on("pageerror", e => errs.push(e.message));
 	await p2.addInitScript(fakeHost);
 	await p2.goto(URL); await p2.waitForTimeout(200);
+	await p2.keyboard.press("f"); await p2.keyboard.press("F11"); await p2.waitForTimeout(100);
+	ok(await p2.evaluate(() => __sent.filter(m => m === "fullscreen").length === 2), "전체 화면: F, F11");
 	await p2.evaluate(() => startSession(["b1"])); await p2.waitForTimeout(80);
 	const acc2 = await p2.evaluate(() => IMAP.b1.parts.map(x => x.accept[0]));
 	for (const [i, el] of (await p2.$$("input[data-k]")).entries()) await el.fill(i === 0 ? "index >= *count || 0" : acc2[i]);
