@@ -1,11 +1,14 @@
 # 모의고사 회차를 학교 정기고사 양식의 DOCX(시험지, 정답)로 만들고 LibreOffice로 PDF도 만든다.
 # 사용: python3 시험대비/앱/subject/docx_mock.py   (python-docx, fonttools, Pillow, LibreOffice 필요)
-# 결과: 시험대비/모의고사/자료구조 모의고사 N회.docx/.pdf, 자료구조 모의고사 N회 정답.docx/.pdf
+# 결과: 시험대비/모의고사/자료구조 모의고사 N회(.docx/.pdf), N회 정답, N회 해설
 #
-# 양식의 기준은 시험대비/학교 기출/의 스캔본이다(300dpi에서 잰 값, 단위 mm).
+# 학교 정기고사 시험지와 똑같이 만든다(혼자 공부하는 데만 쓴다). 기준은 시험대비/학교 기출/의 스캔본이다(300dpi에서 잰 값, 단위 mm).
+# 학교 로고와 꼬리말 로고(subject/assets/)는 2024-2-2 기술·가정 원안지 1면에서 잘라 냈다.
 #   - 용지 A4, 본문 폭 177mm(좌우 여백 16.4), 2단, 단 사이 7.4mm에 세로선
 #   - 1면 머리말: '2024학년도 2학기 2회고사'(고딕), 과목명(굵은 고딕, 자간 넓음), 나이스 번호·성명 칸, 쪽 번호(굵은 기울임), 굵은 선
-#   - 2면부터 머리말: 과목명 가운데, 쪽 번호 오른쪽, 아래 굵은 선. 꼬리말: 굵은 선, 오른쪽 '< 다음 면 계속 >'
+#   - 1면 왼쪽 위에 학교 로고(22mm)
+#   - 2면부터 머리말: 과목명 가운데, 쪽 번호 오른쪽, 아래 굵은 선. 꼬리말: 굵은 선, 가운데 학교 이름 로고
+#   - 마지막 면: '※ 마지막 면입니다.', 확인 사항 상자, 저작권 상자
 #   - 본문 명조, 한글 높이 2.63mm, 줄 간격 4.75mm. 학교 글꼴(신명조 계열)은 상용 글꼴이라 나눔명조로 같은 크기를 맞췄다
 #     (나눔명조 7.9pt의 한글 높이와 폭이 기출 본문과 같다). 글꼴은 문서에 넣어 어느 PC에서나 같게 보인다
 #   - 코드: 테두리 상자, 첫 줄 '<C 코드>'(굵게), 본문과 같은 명조, 빈칸은 같은 크기의 상자 안에 ㉠ ㉡ (기술·가정 기출)
@@ -33,6 +36,10 @@ from refs import class_code
 OUT = EXAM / "모의고사"
 src = csource.CSource(CLASS_CODE)
 
+ASSETS = pathlib.Path(__file__).resolve().parent / "assets"
+FIRST_TOP, TITLE_BEFORE, TITLE_AFTER = 42, 6, 17   # pt. 1면 머리말 세로 위치(연도 줄 26mm, 과목명 36mm, 칸 51mm, 굵은 선 65mm)
+YEAR_LINE = "2026학년도 2학기 2회고사"     # 1면 첫 줄
+GRADE, TERM, ROUND = "2", "2026학년도 2학기", "2회 고사"   # 정답 공개 머리
 SERIF, SANS = "NanumMyeongjo", "NanumGothic"
 FONT_FILES = {SERIF: ("NanumMyeongjo.ttf", "NanumMyeongjoBold.ttf"), SANS: ("NanumGothic.ttf", "NanumGothicBold.ttf")}
 FONT_DIR = pathlib.Path("/usr/share/fonts/truetype/nanum")
@@ -165,6 +172,31 @@ def field(p, code, cached, **font):
     fc("end")
 
 
+def float_pic(run, path, width_mm, x_mm, y_mm):
+    """그림을 쪽 기준 절대 위치(x, y mm)에 글자 뒤로 띄운다."""
+    run.add_picture(str(path), width=Mm(width_mm))
+    inl = run._element.find(".//" + qn("wp:inline"))
+    emu = lambda mm: str(int(mm * 36000))
+    ext = inl.find(qn("wp:extent"))
+    anchor = OxmlElement("wp:anchor")
+    for k, v in (("distT", "0"), ("distB", "0"), ("distL", "0"), ("distR", "0"), ("simplePos", "0"), ("relativeHeight", "0"),
+                 ("behindDoc", "1"), ("locked", "0"), ("layoutInCell", "1"), ("allowOverlap", "1")):
+        anchor.set(k, v)
+    sp = OxmlElement("wp:simplePos"); sp.set("x", "0"); sp.set("y", "0"); anchor.append(sp)
+    for tag, rel, val in (("wp:positionH", "page", x_mm), ("wp:positionV", "page", y_mm)):
+        e = OxmlElement(tag); e.set("relativeFrom", rel)
+        o = OxmlElement("wp:posOffset"); o.text = emu(val); e.append(o); anchor.append(e)
+    anchor.append(ext)
+    ee = OxmlElement("wp:effectExtent")
+    for k in ("l", "t", "r", "b"): ee.set(k, "0")
+    anchor.append(ee)
+    anchor.append(OxmlElement("wp:wrapNone"))
+    for tag in ("wp:docPr", "wp:cNvGraphicFramePr", "a:graphic"):
+        e = inl.find(qn(tag))
+        if e is not None: anchor.append(e)
+    inl.getparent().replace(inl, anchor)
+
+
 def inline(p, text, size=BODY, bold=False, name=SERIF):
     """`코드`와 **굵게**만 처리한다. 코드는 본문 글꼴 그대로 쓴다(기출과 같음)."""
     for part in re.split(r"(\*\*.+?\*\*|`[^`]+`)", text):
@@ -225,6 +257,15 @@ def matrix(text):
 
 
 # ---------------------------------------------------------------- 문서 조각
+def footer(sec):
+    """굵은 선(본문 아래 271.5mm)과 학교 이름 로고(280.6mm, 폭 26.3mm). 모든 면 같음."""
+    for f in (sec.first_page_footer, sec.footer):
+        p = f.paragraphs[0]; pfmt(p, line=25, align=WD_ALIGN_PARAGRAPH.CENTER)
+        border(p._p.get_or_add_pPr(), "top", sz=14, space=0)
+        p2 = f.add_paragraph(); pfmt(p2, line=None, exact=False, align=WD_ALIGN_PARAGRAPH.CENTER)
+        p2.add_run().add_picture(str(ASSETS / "cnsa_footer.png"), width=Mm(27.4))
+
+
 class Exam:
     def __init__(self, title, sub, pages_hint=6):
         self.doc = Document()
@@ -247,7 +288,7 @@ class Exam:
         sec.page_width, sec.page_height = Mm(210), Mm(297)
         sec.left_margin = sec.right_margin = Mm(MARGIN)
         sec.top_margin, sec.bottom_margin = Mm(29), Mm(26)
-        sec.header_distance, sec.footer_distance = Mm(10.5), Mm(19.5)
+        sec.header_distance, sec.footer_distance = Mm(10.5), Mm(9.6)
         sec.different_first_page_header_footer = True
         self.sec = sec
 
@@ -256,9 +297,10 @@ class Exam:
         sec = self.sec
         # 1면
         h = sec.first_page_header
-        p = h.paragraphs[0]; pfmt(p, before=5, line=17, align=WD_ALIGN_PARAGRAPH.CENTER)
+        p = h.paragraphs[0]; pfmt(p, before=FIRST_TOP, line=17, align=WD_ALIGN_PARAGRAPH.CENTER)
         set_font(p.add_run(first_line), SANS, 12.5)
-        p = h.add_paragraph(); pfmt(p, before=4, line=34, align=WD_ALIGN_PARAGRAPH.CENTER)
+        float_pic(p.add_run(), ASSETS / "cnsa_logo.png", 24.4, 15.2, 28.4)
+        p = h.add_paragraph(); pfmt(p, before=TITLE_BEFORE, after=TITLE_AFTER, line=34, align=WD_ALIGN_PARAGRAPH.CENTER)
         set_font(p.add_run(" ".join(self.title)), SANS, 25, bold=True, spacing=3)
         t = table(h, 1, [32.3, 21, 7.44, 7.44, 7.44, 7.44, 7.44, 10.4, 14.5, 38.3, 23.5])
         row_height(t.rows[0], 9, exact=True)
@@ -275,7 +317,7 @@ class Exam:
         field(pn, "PAGE", "1", name=SANS, size=20, bold=True, italic=True)
         set_font(pn.add_run("/"), SANS, 20, True, True)
         field(pn, "NUMPAGES", "6", name=SANS, size=20, bold=True, italic=True)
-        p = h.add_paragraph(); pfmt(p, before=0, after=0, line=8)
+        p = h.add_paragraph(); pfmt(p, before=0, after=0, line=11.5)
         border(p._p.get_or_add_pPr(), "bottom", sz=14, space=1)
         # 2면부터
         h = sec.header
@@ -294,24 +336,8 @@ class Exam:
         field(c, "NUMPAGES", "6", name=SANS, size=20, bold=True, italic=True)
         p = h.add_paragraph(); pfmt(p, line=4)
         border(p._p.get_or_add_pPr(), "bottom", sz=14, space=1)
-        # 꼬리말: 굵은 선, 마지막 면이 아니면 '< 다음 면 계속 >'
-        for f in (sec.first_page_footer, sec.footer):
-            p = f.paragraphs[0]; pfmt(p, line=14, align=WD_ALIGN_PARAGRAPH.RIGHT)
-            border(p._p.get_or_add_pPr(), "top", sz=12, space=1)
-            self.cont_field(p)
-
-    def cont_field(self, p):
-        font = dict(name=SANS, size=9.5, bold=True, spacing=1.2)
-        def fc(t):
-            r = p.add_run(); set_font(r, **font); e = OxmlElement("w:fldChar"); e.set(qn("w:fldCharType"), t); r._element.append(e)
-        def instr(s):
-            r = p.add_run(); set_font(r, **font); it = OxmlElement("w:instrText"); it.set(qn("xml:space"), "preserve"); it.text = s; r._element.append(it)
-        fc("begin"); instr(" IF ")
-        fc("begin"); instr(" PAGE "); fc("separate"); set_font(p.add_run("1"), **font); fc("end")
-        instr(" < ")
-        fc("begin"); instr(" NUMPAGES "); fc("separate"); set_font(p.add_run("6"), **font); fc("end")
-        instr(' "< 다음 면 계속 >" "" ')
-        fc("separate"); set_font(p.add_run("< 다음 면 계속 >"), **font); fc("end")
+        # 꼬리말: 굵은 선, 가운데 학교 이름 로고
+        footer(sec)
 
     def columns(self):
         sectpr = self.sec._sectPr
@@ -326,12 +352,22 @@ class Exam:
     def notes(self, lines):
         for i, t in enumerate(lines):
             p = self.p(hanging=2.2, line=12.8, before=0)
-            set_font(p.add_run("◦ "), SERIF, BODY); set_font(p.add_run(t), SERIF, BODY)
+            set_font(p.add_run("◦ "), SERIF, BODY)
+            for part in re.split(r"(\[\])", t):
+                if part == "[]":   # 과목코드 두 칸
+                    for k in range(2):
+                        if k: set_font(p.add_run("\u200a"), SERIF, BODY)
+                        r = p.add_run("\u2002\u2002"); set_font(r, SERIF, BODY)
+                        b = OxmlElement("w:bdr")
+                        for k2, v in (("w:val", "single"), ("w:sz", "4"), ("w:space", "0"), ("w:color", "000000")): b.set(qn(k2), v)
+                        r._element.get_or_add_rPr().append(b)
+                elif part:
+                    set_font(p.add_run(part), SERIF, BODY)
         p = self.p(line=6, after=0)
         border(p._p.get_or_add_pPr(), "bottom", sz=6, space=1)
 
     def section_title(self, text, before=14):
-        p = self.p(before=before, after=10, line=16, align=WD_ALIGN_PARAGRAPH.CENTER, keep=True)
+        p = self.p(before=before, after=10 if before == 14 else 2, line=16, align=WD_ALIGN_PARAGRAPH.CENTER, keep=True)
         set_font(p.add_run(f"< {text} >"), SERIF, 10.5, bold=True)
 
     def box(self, lines, title=None, code=True, width=COL):
@@ -457,15 +493,17 @@ def exam_docx(st, gap=8):
     pts = points([(q["id"], q["kind"], q["ch"], q["killer"], len(q.get("parts") or [])) for q in qs])
     n_mc = sum(q["kind"] == "mc" for q in qs)
     E = Exam("자료구조", st["title"]); E.gap = gap
-    E.headers(f"자료구조 2회고사 대비 모의고사 {st['title']}")
+    E.headers(YEAR_LINE)
     E.columns()
-    E.notes(["자신이 응시해야 하는 과목의 문제지인지 확인하고, 답안지에 학번, 이름, 과목명을 기입하시오.",
+    E.notes(["자신이 응시해야 하는 과목의 문제지인지 확인하고, 답안지에 학번, 이름, 과목명, 과목코드([])를 기입하시오.",
              "문제지의 총 면수와 인쇄상태를 확인하시오.",
              "문항 번호와 문항 내 세부 기호를 반드시 기입한 후 답안을 작성하시오(미기입한 서답형 답안은 오답 처리됨)."])
     E.section_title("선택형 문항")
     for k, q in enumerate(qs):
         if q["kind"] == "wr" and k == n_mc:
-            E.section_title("서답형 문항", before=18)
+            E.section_title("서답형(단답형) 문항", before=18)
+            p = E.p(left=2.5, hanging=0, before=0, after=6, keep=True)
+            set_font(p.add_run("※ 문항 번호와 문항 내 세부 기호를 반드시 기입한 후 답안을 작성하시오(미기입한 서답형 답안은 오답 처리됨)."), SERIF, BODY, bold=True)
         no = f"{k + 1}." if q["kind"] == "mc" else f"서{k + 1 - n_mc}(단답형)."
         question(E, q, no, f"[{pts[q['id']]:.1f}점]", first=(k == 0 or k == n_mc))
     end_box(E)
@@ -556,33 +594,56 @@ def end_box(E):
     p = c.add_paragraph(); pfmt(p, line=LINE, hanging=2.2, after=2)
     set_font(p.add_run("◦ 답안지의 해당란에 필요한 내용을 정확히 기입(표기)했는지 확인하시오."), SERIF, BODY)
     cell_margins(t, top=0.5, left=1.8, bottom=0.5, right=1.8)
+    E.p(line=6, keep=True)
+    t = table(E.doc, 1, [COL])
+    c = t.rows[0].cells[0]; cell_border(c, top=4, left=4, bottom=4, right=4)
+    for k, line in enumerate(["※ 이 문제의 저작권은 충남삼성고등학교에 있으며, 저작권법에 의해 보호를 받습니다. 전재와 복제는 금지되며, 이를 어길 시 법률에 의해 처벌될 수 있습니다.",
+                              "※ 교육과정상 선행출제된 문제 없음."]):
+        p = c.paragraphs[0] if k == 0 else c.add_paragraph()
+        pfmt(p, line=LINE, hanging=3, before=2 if k == 0 else 0, after=2 if k else 0)
+        set_font(p.add_run(line), SERIF, BODY)
+    cell_margins(t, top=0.5, left=1.8, bottom=0.5, right=1.8)
 
 
 # ---------------------------------------------------------------- 정답
-def key_docx(st, qs, pts):
-    n_mc = sum(q["kind"] == "mc" for q in qs)
+def plain_doc(left=17, top=25, bottom=26):
     doc = Document()
     sec = doc.sections[0]
     sec.page_width, sec.page_height = Mm(210), Mm(297)
-    sec.left_margin = sec.right_margin = Mm(17); sec.top_margin = Mm(25); sec.bottom_margin = Mm(20)
+    sec.left_margin = sec.right_margin = Mm(left); sec.top_margin = Mm(top); sec.bottom_margin = Mm(bottom)
+    sec.footer_distance = Mm(9.6)
     st_ = doc.styles["Normal"]; st_.font.size = Pt(9); st_.font.name = SANS
     rpr = st_.element.get_or_add_rPr(); f = OxmlElement("w:rFonts")
     for k in ("w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"): f.set(qn(k), SANS)
     rpr.insert(0, f)
+    return doc, sec
+
+
+def key_docx(st, qs, pts):
+    """정답 공개(2024-2-2 기술가정 답안지와 같은 모양)와 해설(따로 된 문서)."""
+    n_mc = sum(q["kind"] == "mc" for q in qs)
+    doc, sec = plain_doc()
+    sec.footer.paragraphs[0].add_run().add_picture(str(ASSETS / "cnsa_footer.png"), width=Mm(27.4))
+    sec.footer.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
     W = 176
-    # 머리 상자
-    t = table(doc, 2, [W * 0.28, W * 0.44, W * 0.28])
-    for row in t.rows:
-        for c in row.cells: cell_border(c)
-    for c in t.rows[0].cells: cell_border(c, top=10)
-    for c in t.rows[1].cells: cell_border(c, bottom=10)
-    cell_border(t.rows[0].cells[0], top=10, left=10); cell_border(t.rows[1].cells[0], bottom=10, left=10)
-    cell_border(t.rows[0].cells[2], top=10, right=10); cell_border(t.rows[1].cells[2], bottom=10, right=10)
-    def put(c, text, size, bold=False, align=WD_ALIGN_PARAGRAPH.CENTER, name=SANS):
-        p = c.paragraphs[0]; pfmt(p, line=None, exact=False, align=align, before=3, after=3); set_font(p.add_run(text), name, size, bold)
-    put(t.cell(0, 0), "2 학년", 12); put(t.cell(0, 1), "정답 공개", 20, True); put(t.cell(0, 2), "모의고사", 12, True)
-    put(t.cell(1, 0), "과목명", 11); put(t.cell(1, 1), "자료구조", 17, True); put(t.cell(1, 2), st["title"], 14, True)
-    doc.add_paragraph()
+    def put(c, text, size, bold=False, align=WD_ALIGN_PARAGRAPH.CENTER, name=SANS, before=3, after=3):
+        p = c.paragraphs[0]; pfmt(p, line=None, exact=False, align=align, before=before, after=after)
+        for k, part in enumerate(text.split("\n")):
+            if k: p.add_run().add_break()
+            set_font(p.add_run(part), name, size, bold)
+    # 머리 상자: 바깥 테두리만
+    t = table(doc, 2, [14, 20, 52, 26, 18, 46])
+    for i, row in enumerate(t.rows):
+        for j, c in enumerate(row.cells):
+            cell_border(c, top=8 if i == 0 else 0, bottom=8 if i == 1 else 0, left=8 if j == 0 else 0, right=8 if j == 5 else 0)
+            c.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+    a = t.cell(0, 0).merge(t.cell(0, 1)); b = t.cell(0, 2).merge(t.cell(0, 4))
+    put(a, f"{GRADE}  학년", 13, True, before=8); put(b, "정답 공개", 21, True, before=8); put(t.cell(0, 5), TERM, 12, True, before=8)
+    put(t.cell(1, 0), f"차수\n{st['title'][:-1]}", 10, True, after=6); put(t.cell(1, 1), "과목명", 11, True, after=6)
+    put(t.cell(1, 2), "자료구조", 17, True, after=6); put(t.cell(1, 3), "과목코드", 11, True, after=6)
+    put(t.cell(1, 4), "", 15, True, after=6); put(t.cell(1, 5), ROUND, 12, True, align=WD_ALIGN_PARAGRAPH.CENTER, after=10)
+    for c in t.rows[0].cells: c.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.BOTTOM
+    p = doc.add_paragraph(); pfmt(p, line=8)
     # 정답표: 왼쪽 선택형, 오른쪽 서답형
     t = table(doc, 1, [44, 6, 126])
     for c in t.rows[0].cells: cell_border(c)
@@ -593,7 +654,7 @@ def key_docx(st, qs, pts):
         row_height(row, 7)
         for j, c in enumerate(row.cells):
             c.width = Mm(22)
-            cell_border(c, top=8 if i in (1, 6, 11) else 4, bottom=4, left=4, right=4)
+            cell_border(c, top=12 if i in (6, 11) else 4, bottom=12 if i in (5, 10) else 4, left=4, right=4)
             c.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
             if i == 0: shade(c, "DCE6F2")
             text = ("선택형 문항", "선택형 정답")[j] if i == 0 else (str(i) if j == 0 else CIRC[qs[i - 1]["answer"] - 1])
@@ -621,9 +682,13 @@ def key_docx(st, qs, pts):
                 pfmt(p, line=None, exact=False, before=2 if k == 0 else 0, after=2 if k == len(lines) - 1 else 0, align=WD_ALIGN_PARAGRAPH.LEFT)
                 set_font(p.add_run(l), SANS, 9)
     right.add_paragraph()
-    # 해설
-    doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
-    p = doc.add_paragraph(); set_font(p.add_run("해설"), SANS, 13, True)
+    return doc
+
+
+def explain_docx(st, qs, pts):
+    n_mc = sum(q["kind"] == "mc" for q in qs)
+    doc, sec = plain_doc()
+    p = doc.add_paragraph(); set_font(p.add_run(f"자료구조 {st['title']} 해설"), SANS, 13, True)
     border(p._p.get_or_add_pPr(), "bottom", sz=10, space=1)
     new = doc.add_section(WD_SECTION.CONTINUOUS)
     cols = new._sectPr.find(qn("w:cols"))
@@ -736,26 +801,7 @@ def to_pdf(path):
     with tempfile.TemporaryDirectory() as t:
         subprocess.run(["soffice", f"-env:UserInstallation=file://{t}/u", "--headless", "--convert-to", "pdf", "--outdir", str(path.parent), str(path)],
                        check=True, capture_output=True)
-    pdf = path.with_suffix(".pdf")
-    mask_last_footer(pdf)
-    return pdf
-
-
-def mask_last_footer(pdf):
-    """LibreOffice는 IF 필드를 계산하지 않으므로 PDF 마지막 면의 '< 다음 면 계속 >'을 흰 상자로 덮는다(Word는 필드로 처리)."""
-    from pypdf import PdfReader, PdfWriter
-    from reportlab.pdfgen import canvas
-    from reportlab.lib.units import mm
-    r = PdfReader(str(pdf))
-    page = r.pages[-1]
-    if "다음면계속" not in re.sub(r"\s", "", page.extract_text() or ""): return
-    buf = io.BytesIO(); c = canvas.Canvas(buf, pagesize=(210 * mm, 297 * mm))
-    c.setFillColorRGB(1, 1, 1); c.setStrokeColorRGB(1, 1, 1)
-    c.rect(120 * mm, (297 - 279) * mm, 76 * mm, 6.6 * mm, fill=1, stroke=0); c.save()
-    buf.seek(0); page.merge_page(PdfReader(buf).pages[0])
-    w = PdfWriter()
-    for pg in r.pages: w.add_page(pg)
-    with open(pdf, "wb") as f: w.write(f)
+    return path.with_suffix(".pdf")
 
 
 def main():
@@ -768,9 +814,9 @@ def main():
             doc, qs, pts = exam_docx(st, gap)
             p = OUT / f"{name}.docx"; save(doc, p)
             if "--docx" in sys.argv or len(PdfReader(str(to_pdf(p))).pages) >= 6: break
-        k = key_docx(st, qs, pts)
-        pk = OUT / f"{name} 정답.docx"; save(k, pk)
-        for f in (p, pk) if "--docx" not in sys.argv else ():
+        pk = OUT / f"{name} 정답.docx"; save(key_docx(st, qs, pts), pk)
+        pe = OUT / f"{name} 해설.docx"; save(explain_docx(st, qs, pts), pe)
+        for f in (p, pk, pe) if "--docx" not in sys.argv else ():
             pdf = to_pdf(f)
             print(pdf, len(PdfReader(str(pdf)).pages), "쪽")
 
