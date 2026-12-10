@@ -1,6 +1,7 @@
 # 모의고사 회차를 학교 정기고사 양식의 DOCX(시험지, 정답)로 만들고 LibreOffice로 PDF도 만든다.
 # 사용: python3 시험대비/앱/subject/docx_mock.py   (python-docx, fonttools, Pillow, LibreOffice 필요)
-# 결과: 시험대비/모의고사/자료구조 모의고사 N회(.docx/.pdf), N회 정답, N회 해설
+# 결과: 시험대비/모의고사/자료구조 모의고사 N회 인쇄본.pdf(시험지, 별지, 정답, 해설을 양면 인쇄 순서로 합친 것)
+#       시험대비/모의고사/Source/ 에 문서별 DOCX와 PDF
 #
 # 학교 정기고사 시험지와 똑같이 만든다(혼자 공부하는 데만 쓴다). 기준은 시험대비/학교 기출/의 스캔본이다(300dpi에서 잰 값, 단위 mm).
 # 학교 로고와 꼬리말 로고(subject/assets/)는 2024-2-2 기술·가정 원안지 1면에서 잘라 냈다.
@@ -34,6 +35,7 @@ from mock_sets import SETS, MINUTES, points
 from refs import class_code
 
 OUT = EXAM / "모의고사"
+SRC = OUT / "Source"
 src = csource.CSource(CLASS_CODE)
 
 ASSETS = pathlib.Path(__file__).resolve().parent / "assets"
@@ -922,22 +924,41 @@ def mask_last_footer(pdf):
     with open(pdf, "wb") as f: w.write(f)
 
 
+def print_pdf(parts, out):
+    """회차 인쇄본. 양면 인쇄에서 각 문서가 새 장의 앞면에서 시작하도록 홀수 쪽 문서 뒤에 빈 면을 넣는다."""
+    from pypdf import PdfReader, PdfWriter
+    w = PdfWriter()
+    for f in parts:
+        r = PdfReader(str(f))
+        w.append(r, outline_item=f.stem)
+        if len(r.pages) % 2:
+            box = r.pages[0].mediabox
+            w.add_blank_page(width=box.width, height=box.height)
+    with open(out, "wb") as fh: w.write(fh)
+    return len(w.pages)
+
+
 def main():
-    OUT.mkdir(parents=True, exist_ok=True)
+    SRC.mkdir(parents=True, exist_ok=True)
     from pypdf import PdfReader
     for st in SETS:
         name = f"자료구조 모의고사 {st['title']}"
         # 면 수는 문항에 맞춘다(기출도 과목마다 4~7면). 문항 품질을 면 수보다 앞세운다
         doc, qs, pts, annex = exam_docx(st, 10)
-        p = OUT / f"{name}.docx"; save(doc, p)
-        pk = OUT / f"{name} 정답.docx"; save(key_docx(st, qs, pts), pk)
-        pe = OUT / f"{name} 해설.docx"; save(explain_docx(st, qs, pts), pe)
-        files = [p, pk, pe]
+        p = SRC / f"{name}.docx"; save(doc, p)
+        files = [p]
         if annex:
-            pa = OUT / f"{name} 별지.docx"; save(annex_docx(st, annex), pa); files.append(pa)
-        for f in files if "--docx" not in sys.argv else ():
-            pdf = to_pdf(f)
-            print(pdf, len(PdfReader(str(pdf)).pages), "쪽")
+            pa = SRC / f"{name} 별지.docx"; save(annex_docx(st, annex), pa); files.append(pa)
+        pk = SRC / f"{name} 정답.docx"; save(key_docx(st, qs, pts), pk)
+        pe = SRC / f"{name} 해설.docx"; save(explain_docx(st, qs, pts), pe)
+        files += [pk, pe]
+        if "--docx" in sys.argv: continue
+        pdfs = []
+        for f in files:
+            pdf = to_pdf(f); pdfs.append(pdf)
+            print(pdf.name, len(PdfReader(str(pdf)).pages), "쪽")
+        out = OUT / f"{name} 인쇄본.pdf"
+        print(out.name, print_pdf(pdfs, out), "쪽")
 
 
 if __name__ == "__main__":
