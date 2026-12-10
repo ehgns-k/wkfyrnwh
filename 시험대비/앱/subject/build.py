@@ -9,9 +9,9 @@ from config import APP, MANUSCRIPT, CLASS_CODE, META, CODE_LANG, CHAPTERS
 from studykit import blanks, questions, csource, judgekit, output
 from studykit.markdown import Html
 from mock import MOCK
-import mock2, mock3  # 모의고사 2, 3회 문항을 MOCK 뒤에 붙인다
+import mock2, mock3, mock_merge  # 모의고사 2, 3회와 병합 정렬 문항을 MOCK 뒤에 붙인다
 from practice import CH, MC, KILLER, PARTS, STEM, BLANK_ALT
-from refs import REWORD, CTX, CODE, REFS
+from refs import REWORD, CTX, CODE, REFS, class_code
 from judge_tests import J, HEAD
 from items import ITEMS
 from mock_sets import SETS, MINUTES, POINTS, BLUEPRINT, points
@@ -23,7 +23,7 @@ SEL = {it["id"]: it for it in ITEMS}
 
 # ---------- 원본 문항 (원고 02 문제, 03 해설, mock.py) ----------
 qtext, etext = questions.parse_numbered(rd("02")), questions.parse_explanations(rd("03"))
-assert len(qtext) == 40 and len(etext) == 40, (len(qtext), len(etext))
+assert len(qtext) == len(etext) == len(CH), (len(qtext), len(etext))
 
 def context(qid, code, answers):
     return src.context(*CTX[qid], code, answers) if qid in CTX else None
@@ -31,11 +31,10 @@ def context(qid, code, answers):
 # 문제 아래에 보여 줄 수업 함수
 def refs(qid):
     names = MOCK[int(qid[1:]) - 1]["refs"] if qid[0] == "M" else REFS.get(qid, [])
-    bare = lambda c: "\n".join(l for l in c.split("\n") if l.strip() and not l.strip().startswith("//"))   # 주석 줄, 빈 줄 제외
-    return [{"name": CODE[n][2], "code": bare(src.function(*CODE[n]))} for n in names] or None
+    return [dict(zip(("name", "code"), class_code(src, n))) for n in names] or None
 
 QB = questions.QuestionBank(H, REWORD, context, refs, judged=J.keys(), lang=CODE_LANG)
-for n in range(1, 41):
+for n in range(1, len(CH) + 1):
     t = qtext[n].strip().rstrip("-").strip()
     t = t.replace("9번 문제의", "이중 연결 리스트 중간 삽입 코드").replace("15번 트리를", "앞 문제의 트리를")
     if n <= 20:

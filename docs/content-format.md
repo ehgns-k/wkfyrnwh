@@ -64,7 +64,7 @@ if ([ 1 ]) {
 | `items.py` | 앱에 넣을 핵심 문항 목록과 문항별 포인트, 프린트 쪽수 |
 | `build.py` | 원고와 아래 파일을 읽어 `web/data.js`를 만든다 |
 | `practice.py` | 예상 문제의 단원(`CH`), 선택형 정답(`MC`), 서답형 답 칸(`PARTS`), 바꾼 본문(`STEM`), 빈칸의 다른 정답(`BLANK_ALT`) |
-| `mock.py`, `mock2.py`, `mock3.py` | 모의고사 문항 (1회 M1 ~ M32, 2회 M33 ~ M62, 3회 M63 ~ M92). 핵심 문항을 고르는 원본으로도 쓴다 |
+| `mock.py`, `mock2.py`, `mock3.py`, `mock_merge.py` | 모의고사 문항 (1회 M1 ~ M32, 2회 M33 ~ M62, 3회 M63 ~ M92, 병합 정렬 M93 ~ M95. 회차 구성은 `mock_sets.py`). 핵심 문항을 고르는 원본으로도 쓴다 |
 | `mock_sets.py` | 모의고사 회차(문항 id 30개씩), 시간, 배점, 단원별 문항 수 설계표(`BLUEPRINT`) |
 | `refs.py` | 문제 아래에 보여 줄 수업 함수(`CODE`, `REFS`), 본문 고치기(`REWORD`), 전역 선언을 보여 줄 문항(`CTX`) |
 | `judge_tests.py` | 컴파일러 채점 테스트 프로그램 |

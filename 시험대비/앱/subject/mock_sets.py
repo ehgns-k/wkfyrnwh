@@ -6,10 +6,11 @@ POINTS = {"mc": 3, "wr": 4}
 BLUEPRINT = {"03": (2, 1), "04": (5, 3), "05": (2, 0), "06": (2, 1), "07": (5, 2), "08": (2, 1), "09": (2, 2)}
 
 M = lambda *ns: ["M%d" % n for n in ns]
+# 병합 정렬이 추가되어 Chapter 09 선택형 하나씩을 병합 정렬 문항으로 바꿨다: 1회 M32 → M93, 2회 M52 → M94, 3회 M82 → M95
 SETS = [
-    dict(title="1회", ids=M(*range(1, 8), *range(9, 28), *range(29, 33))),
-    dict(title="2회", ids=M(*range(33, 63))),
-    dict(title="3회", ids=M(*range(63, 93))),
+    dict(title="1회", ids=M(*range(1, 8), *range(9, 28), *range(29, 32), 93)),
+    dict(title="2회", ids=M(*range(33, 52), *range(53, 63), 94)),
+    dict(title="3회", ids=M(*range(63, 82), *range(83, 93), 95)),
 ]
 
 

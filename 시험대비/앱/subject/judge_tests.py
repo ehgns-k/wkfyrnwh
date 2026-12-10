@@ -1395,3 +1395,60 @@ int main(void) {
 }
 """, same={1: ["n - (i + 1)"]},
     wrong={1: ["n - i"], 2: ["arr[j] >= arr[j + 1]", "arr[j] < arr[j + 1]"]})
+
+# ---------- Chapter 09 병합 정렬 ----------
+J["b61"] = dict(blanks=[61, 62, 63, 64, 65, 66], src=r"""
+#define SIZE 8
+int temp[SIZE];
+int calls;
+
+void merge(int arr[], int low, int mid, int high) {
+    int i = low;
+    int j = @61@;
+    int k = low;
+    calls++;
+    while (@62@) {
+        if (arr[i] <= arr[j]) {
+            temp[k++] = arr[i++];
+        }
+        else {
+            temp[k++] = arr[j++];
+        }
+    }
+    while (i <= mid) {
+        temp[k++] = arr[i++];
+    }
+    while (j <= high) {
+        temp[k++] = arr[j++];
+    }
+    for (int t = low; t <= high; t++) {
+        @63@;
+    }
+}
+
+void mergeSort(int arr[], int low, int high) {
+    if (@64@) {
+        int mid = low + (high - low) / 2;
+        mergeSort(arr, low, mid);
+        @65@;
+        @66@;
+    }
+}
+static void run(const char* t, int arr[], int n) {
+    calls = 0;
+    mergeSort(arr, 0, n - 1);
+    printf("%s:", t); for (int k = 0; k < n; k++) printf(" %d", arr[k]); printf(", merge %d번\n", calls);
+}
+int main(void) {
+    // 배열 앞뒤에 값을 두어 범위 밖을 읽거나 쓰면 결과가 달라지게 한다
+    struct { int lo; int a[8]; int hi; } A = {-1, {50, 80, 20, 90, 40, 10, 30, 60}, 1000};
+    struct { int lo; int a[5]; int hi; } B = {-1, {3, 1, 3, 2, 1}, 1000};
+    struct { int lo; int a[1]; int hi; } C = {-1, {7}, 1000};
+    run("mergeSort({50, 80, 20, 90, 40, 10, 30, 60})", A.a, 8);
+    run("mergeSort({3, 1, 3, 2, 1})", B.a, 5);
+    run("mergeSort({7})", C.a, 1);
+    printf("범위 밖 값: %d %d %d %d\n", A.lo, A.hi, B.lo, B.hi);
+    return 0;
+}
+""", same={62: ["i <= mid && high >= j"], 64: ["high > low"]},
+    wrong={61: ["mid"], 62: ["i < mid && j < high", "i <= mid || j <= high"], 63: ["arr[t] = temp[t - low]"], 64: ["low < high - 1"], 65: ["mergeSort(arr, mid + 1, high - 1)"]})

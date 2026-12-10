@@ -26,6 +26,7 @@ CODE = {
     "selectionSort": ("Chapter09", "01 선택 정렬", "selectionSort"), "bubbleSort": ("Chapter09", "03 버블 정렬 개선", "bubbleSort"),
     "swap": ("Chapter09", "05 퀵 정렬", "swap"), "partition": ("Chapter09", "05 퀵 정렬", "partition"),
     "quickSort": ("Chapter09", "05 퀵 정렬", "quickSort"),
+    "merge": ("Chapter09", "06 병합 정렬", "merge"), "mergeSort": ("Chapter09", "06 병합 정렬", "mergeSort"),
 }
 QUEUE = ["원형큐.isEmpty", "원형큐.isFull", "원형큐.enqueue", "원형큐.dequeue"]
 
@@ -60,3 +61,9 @@ CTX = {
     "b23": ("Chapter05", "01 스택"), "b27": ("Chapter06", "02 원형 큐"), "b32": ("Chapter07", "02 이진트리 순회"),
     "b37": BST, "b44": GRAPH, "b48": ("Chapter08", "03 깊이 우선 탐색 DFS"),
 }
+
+
+def class_code(src, n):
+    """수업 함수 이름 -> (함수 이름, 주석과 빈 줄을 뺀 코드)"""
+    c = src.function(*CODE[n])
+    return CODE[n][2], "\n".join(l for l in c.split("\n") if l.strip() and not l.strip().startswith("//"))

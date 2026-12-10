@@ -8,9 +8,9 @@ from config import EXAM, CLASS_CODE
 from studykit import csource
 from studykit.markdown import Html
 from mock import MOCK
-import mock2, mock3  # noqa: F401  (MOCK 뒤에 2, 3회 문항을 붙인다)
+import mock2, mock3, mock_merge  # noqa: F401  (MOCK 뒤에 2, 3회와 병합 정렬 문항을 붙인다)
 from mock_sets import SETS, MINUTES, points
-from refs import CODE
+from refs import class_code
 
 OUT = EXAM / "모의고사"
 WORK = OUT / "html"
@@ -55,7 +55,7 @@ def build(st):
         r = dict(q=q, head=H(head), bogi=[H(b) for b in bogi], explain=H(q["explain"]))
         if q["kind"] == "mc": r["opts"] = [H(o) for o in q["options"]]
         else: r["labels"] = [H(p["label"]) for p in q["parts"]]; r["ans"] = [H("`%s`" % answer_text(p)) if p["type"] == "code" else H(answer_text(p)) for p in q["parts"]]
-        r["refs"] = [(CODE[n][2], bare(src.function(*CODE[n]))) for n in q["refs"]]
+        r["refs"] = [class_code(src, n) for n in q["refs"]]
         rows.append(r)
     rows = H.finalize(rows)
     return qs, rows, pts

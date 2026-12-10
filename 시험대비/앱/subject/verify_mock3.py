@@ -261,3 +261,33 @@ def qsort(a):
     qs(0,len(a)-1); return log,st,a
 print("M82",qsort([1,2,3,4,5]))
 print("M92",qsort([6,2,9,1,7,3]))
+
+# ---------- 병합 정렬 (M93 ~ M95, 예상 문제 41) ----------
+MERGE_SRC = r"""
+#include <stdio.h>
+#define SIZE 8
+int temp[SIZE]; int calls, cmps, bugk; int *A, N;
+void merge(int arr[], int low, int mid, int high) {
+    int i = low, j = mid + 1, k = bugk ? 0 : low;
+    while (i <= mid && j <= high) { cmps++; if (arr[i] <= arr[j]) temp[k++] = arr[i++]; else temp[k++] = arr[j++]; }
+    while (i <= mid) temp[k++] = arr[i++];
+    while (j <= high) temp[k++] = arr[j++];
+    for (int t = low; t <= high; t++) arr[t] = temp[t];
+    calls++; printf("  merge %d (%d,%d,%d) 비교 누계 %d:", calls, low, mid, high, cmps);
+    for (int t = 0; t < N; t++) printf(" %d", A[t]); printf("\n");
+}
+void mergeSort(int arr[], int low, int high) {
+    if (low < high) { int mid = low + (high - low) / 2; mergeSort(arr, low, mid); mergeSort(arr, mid + 1, high); merge(arr, low, mid, high); }
+}
+void run(const char* t, int* a, int n, int bk) { A = a; N = n; calls = cmps = 0; bugk = bk; for (int i = 0; i < SIZE; i++) temp[i] = 0; printf("%s\n", t); mergeSort(a, 0, n - 1); }
+int main(void) {
+    int a[] = {50, 80, 20, 90, 40, 10, 30, 60}; run("P41, M93(8개면 merge 7번)", a, 8, 0);
+    int b[] = {5, 2, 7, 1, 6, 3}; run("M94", b, 6, 0);
+    int c[] = {4, 3, 2, 1}; run("M95 (k = 0)", c, 4, 1);
+    return 0;
+}
+"""
+with tempfile.TemporaryDirectory() as t:
+    open(os.path.join(t, "m.c"), "w").write(MERGE_SRC)
+    subprocess.run(["gcc", "-w", "-o", os.path.join(t, "m"), os.path.join(t, "m.c")], check=True)
+    print(subprocess.run([os.path.join(t, "m")], capture_output=True, text=True).stdout, end="")
