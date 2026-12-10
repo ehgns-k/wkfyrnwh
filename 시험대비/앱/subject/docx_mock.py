@@ -46,6 +46,12 @@ FONT_DIR = pathlib.Path("/usr/share/fonts/truetype/nanum")
 BODY = 7.9          # pt. 한글 높이 2.63mm (기출과 같음)
 LINE = 13.5         # pt. 줄 간격 4.75mm
 CODE, CODE_LINE = 6.9, 9.3   # 코드 상자
+SMALL, SMALL_LINE = 5.6, 7.4  # 긴 코드는 본문에 작게 싣고 별지에 본래 크기로 다시 싣는다(생명과학Ⅱ·고급 생명과학 기출의 별지)
+LONG = 20                     # 이 줄 수를 넘는 코드가 '긴 코드'
+ANNEX, ANNEX_LINE = 8.4, 11.6 # 별지의 코드 크기
+# 이름이 같은 수업 함수를 구별하는 말(refs의 접두어)
+KIND = {"단순": "단순 연결 리스트", "tail": "tail 원형 연결 리스트", "원형": "원형 연결 리스트", "이중": "이중 연결 리스트",
+        "BST": "이진 탐색 트리", "원형큐": "원형 큐", "순차큐": "순차 큐"}
 PAGE_W, MARGIN, GAP = 210, 16.4, 7.4
 COL = (PAGE_W - 2 * MARGIN - GAP) / 2      # 단 폭 84.9mm
 CIRC = "①②③④⑤"
@@ -265,21 +271,42 @@ def matrix(text):
 
 
 # ---------------------------------------------------------------- 문서 조각
-def footer(sec):
+def cont_field(p):
+    """Word에서는 마지막 면이 아닐 때만 보이는 { IF { PAGE } < { NUMPAGES } "< 다음 면 계속 >" "" }."""
+    font = dict(name=SANS, size=9.5, bold=True, spacing=1.2)
+    def fc(t):
+        r = p.add_run(); set_font(r, **font); e = OxmlElement("w:fldChar"); e.set(qn("w:fldCharType"), t); r._element.append(e)
+    def instr(t):
+        r = p.add_run(); set_font(r, **font); it = OxmlElement("w:instrText"); it.set(qn("xml:space"), "preserve"); it.text = t; r._element.append(it)
+    fc("begin"); instr(" IF ")
+    fc("begin"); instr(" PAGE "); fc("separate"); set_font(p.add_run("1"), **font); fc("end")
+    instr(" < ")
+    fc("begin"); instr(" NUMPAGES "); fc("separate"); set_font(p.add_run("2"), **font); fc("end")
+    instr(' "< 다음 면 계속 >" "" ')
+    fc("separate"); set_font(p.add_run("< 다음 면 계속 >"), **font); fc("end")
+
+
+def footer(sec, cont=True, right=None):
     """굵은 선(본문 아래 271.5mm)과 학교 이름 로고(280.6mm, 폭 26.3mm). 모든 면 같음."""
     for f in (sec.first_page_footer, sec.footer):
-        p = f.paragraphs[0]; pfmt(p, line=25, align=WD_ALIGN_PARAGRAPH.CENTER)
+        p = f.paragraphs[0]; pfmt(p, line=13, align=WD_ALIGN_PARAGRAPH.RIGHT)
         border(p._p.get_or_add_pPr(), "top", sz=14, space=0)
-        p2 = f.add_paragraph(); pfmt(p2, line=None, exact=False, align=WD_ALIGN_PARAGRAPH.CENTER)
+        if cont:   # 오른쪽 '< 다음 면 계속 >'. 마지막 면에서는 PDF를 만들 때 지운다(mask_last_footer)
+            cont_field(p)
+        p2 = f.add_paragraph(); pfmt(p2, before=12, line=None, exact=False, align=WD_ALIGN_PARAGRAPH.CENTER)
         p2.add_run().add_picture(str(ASSETS / "cnsa_footer.png"), width=Mm(27.4))
+        if right:   # 별지의 '(인)'
+            p2.add_run("\t"); set_font(p2.add_run(right), SERIF, 9)
+            p2.paragraph_format.tab_stops.add_tab_stop(Mm(170), 2)
 
 
 class Exam:
     def __init__(self, title, sub, pages_hint=6):
         self.doc = Document()
         self.title, self.sub = title, sub
-        self.printed = set()      # 이미 실은 수업 코드
         self.grouped = set()      # 묶음 제시문에 수업 코드가 있는 문항
+        self.annex = []           # 별지: [문항 번호들, 제목, 코드 줄]
+        self.no = ""              # 지금 쓰는 문항 번호(별지 표의 '문항 번호')
         self.gap = 8
         st = self.doc.styles["Normal"]
         st.font.size = Pt(BODY); st.font.name = SERIF
@@ -379,13 +406,20 @@ class Exam:
         p = self.p(before=before, after=10 if before == 14 else 2, line=16, align=WD_ALIGN_PARAGRAPH.CENTER, keep=True)
         set_font(p.add_run(f"< {text} >"), SERIF, 10.5, bold=True)
 
-    def box(self, lines, title=None, code=True, width=COL, keep_next=True):
-        """코드 상자. lines: [(들여쓰기 단계, 문자열)]. 빈칸 ㉠ 등은 같은 크기의 상자로 그린다."""
-        t = table(self.doc, 1, [width])
+    def box(self, lines, title=None, code=True, width=COL, keep_next=True, size=None, container=None):
+        """코드 상자. lines: [(들여쓰기 단계, 문자열)]. 빈칸 ㉠ 등은 같은 크기의 상자로 그린다.
+        긴 코드는 작게 싣고 별지에 다시 싣는다."""
+        if container is None and code and len(lines) > LONG:
+            key = (title, tuple(lines))
+            hit = next((a for a in self.annex if a[1:] == [title, lines]), None)
+            if hit is None: self.annex.append([[self.no], title, lines])
+            elif self.no not in hit[0]: hit[0].append(self.no)
+            size = size or (SMALL, SMALL_LINE)
+        t = table(container if container is not None else self.doc, 1, [width])
         c = t.rows[0].cells[0]
         cell_border(c, top=4, left=4, bottom=4, right=4)
         first = c.paragraphs[0]
-        size, line = (CODE, CODE_LINE) if code else (BODY, 12)
+        size, line = size or ((CODE, CODE_LINE) if code else (BODY, 12))
         if title:
             pfmt(first, line=line + 1, before=1, align=WD_ALIGN_PARAGRAPH.LEFT)
             set_font(first.add_run(f"<{title}>"), SERIF, size + 0.3, bold=True)
@@ -404,7 +438,7 @@ class Exam:
                     set_font(p.add_run(part), SERIF, size)
         t.rows[0]._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))   # 상자는 쪼개지 않는다(기출과 같음)
         cell_margins(t, top=0.6, left=1.8, bottom=0.6, right=1.5)
-        self.p(line=3, keep=keep_next)
+        if container is None: self.p(line=3, keep=keep_next)
         return t
 
     def bogi(self, items):
@@ -519,18 +553,24 @@ def exam_docx(st, gap=8):
             refs = []
             for x in qs[k:k + len(members)]:
                 refs += [r for r in x["refs"] if r not in refs]
+            E.no = f"{k + 1}~{k + len(members)}"
             for j, n in enumerate(refs):
-                name, code = class_code(src, n)
-                E.printed.add(n)
-                E.box(code_lines(code), title=f"수업 코드: {name}", keep_next=j == len(refs) - 1)
+                E.box(code_lines(class_code(src, n)[1]), title=ref_title(n), keep_next=j == len(refs) - 1)
         if q["kind"] == "wr" and k == n_mc:
             E.section_title("서답형(단답형) 문항", before=18)
             p = E.p(left=2.5, hanging=0, before=0, after=6, keep=True)
             set_font(p.add_run("※ 문항 번호와 문항 내 세부 기호를 반드시 기입한 후 답안을 작성하시오(미기입한 서답형 답안은 오답 처리됨)."), SERIF, BODY, bold=True)
         no = f"{k + 1}." if q["kind"] == "mc" else f"서{k + 1 - n_mc}(단답형)."
+        E.no = f"{k + 1}" if q["kind"] == "mc" else f"서{k + 1 - n_mc}"
         question(E, q, no, f"[{pts[q['id']]:.1f}점]", first=(k == 0 or k == n_mc))
     end_box(E)
-    return E.doc, qs, pts
+    return E.doc, qs, pts, E.annex
+
+
+def ref_title(n):
+    name = class_code(src, n)[0]
+    pre = n.split(".")[0] if "." in n else None
+    return f"수업 코드: {name}" + (f"({KIND[pre]})" if pre in KIND else "")
 
 
 def question(E, q, no, pt, first=False):
@@ -561,13 +601,11 @@ def question(E, q, no, pt, first=False):
         elif kind == "pre":
             figure(E, q["id"], v)
     if bogi: E.bogi(bogi)
-    # 문제에서 쓰는 수업 코드. 묶음 제시문에 이미 실은 코드는 다시 싣지 않는다
-    todo = [n for n in q["refs"] if q["id"] not in E.grouped and n not in E.printed]
+    # 문제에서 쓰는 수업 코드는 문항마다 싣는다(앞 문항에 있어도 다시 싣는다). 묶음 문항은 제시문에 있다
+    todo = [] if q["id"] in E.grouped else q["refs"]
     for j, n in enumerate(todo):
-        name, code = class_code(src, n)
-        E.printed.add(n)
         # 수업 코드 상자 사이에서는 단을 넘길 수 있다. 마지막 상자는 선지와 붙여 둔다
-        E.box(code_lines(code), title=f"수업 코드: {name}", keep_next=j == len(todo) - 1)
+        E.box(code_lines(class_code(src, n)[1]), title=ref_title(n), keep_next=j == len(todo) - 1)
     if q["kind"] == "mc":
         E.options([to_sym(o) for o in q["options"]])
     else:
@@ -707,6 +745,45 @@ def key_docx(st, qs, pts):
     return doc
 
 
+def annex_docx(st, annex):
+    """별지(생명과학Ⅱ, 고급 생명과학 기출과 같은 모양): 머리 상자, '문항 번호 | 자료' 표, 꼬리말 로고와 '(인)'.
+    본문에 작게 실은 긴 코드를 본래 크기로 다시 싣는다."""
+    doc, sec = plain_doc(top=20)
+    footer(sec, cont=False, right="(인)")
+    W = 176
+    def put(c, text, size, bold=False, align=WD_ALIGN_PARAGRAPH.CENTER, before=3, after=3):
+        p = c.paragraphs[0]; pfmt(p, line=None, exact=False, align=align, before=before, after=after)
+        set_font(p.add_run(text), SANS, size, bold)
+    t = table(doc, 2, [14, 20, 52, 26, 18, 46])
+    for i, row in enumerate(t.rows):
+        for j, c in enumerate(row.cells):
+            cell_border(c, top=8 if i == 0 else 0, bottom=8 if i == 1 else 0, left=8 if j == 0 else 0, right=8 if j == 5 else 0)
+            c.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+    a = t.cell(0, 0).merge(t.cell(0, 1)); b = t.cell(0, 2).merge(t.cell(0, 4))
+    put(a, f"{GRADE}  학년", 13, True, before=8); put(b, "별 지", 21, True, before=8); put(t.cell(0, 5), TERM, 12, True, before=8)
+    c = t.cell(1, 0).merge(t.cell(1, 1)); put(c, "과목명", 11, True, after=6)
+    c = t.cell(1, 2).merge(t.cell(1, 4)); put(c, "자료구조", 17, True, after=6)
+    put(t.cell(1, 5), ROUND, 12, True, after=10)
+    for c in t.rows[0].cells: c.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.BOTTOM
+    p = doc.add_paragraph(); pfmt(p, line=8)
+    t = table(doc, 1 + len(annex), [20, W - 20])
+    hdr = t.rows[0]._tr.get_or_add_trPr(); e = OxmlElement("w:tblHeader"); hdr.append(e)   # 다음 면에도 머리 행
+    for i, row in enumerate(t.rows):
+        if i: row._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
+        for j, c in enumerate(row.cells):
+            cell_border(c, top=8 if i == 0 else 4, bottom=8 if i == len(annex) else 4, left=8 if j == 0 else 4, right=8 if j == 1 else 4)
+            c.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+    put(t.cell(0, 0), "문항 번호", 9.5); put(t.cell(0, 1), "자료", 9.5)
+    E = Exam.__new__(Exam); E.annex = []; E.no = ""; E.doc = doc
+    for i, (nos, title, lines) in enumerate(annex, 1):
+        put(t.cell(i, 0), ", ".join(nos), 10)
+        c = t.cell(i, 1)
+        pfmt(c.paragraphs[0], line=4)
+        E.box(lines, title=title, width=W - 26, size=(ANNEX, ANNEX_LINE), container=c)
+        pfmt(c.add_paragraph(), line=4)
+    return doc
+
+
 def explain_docx(st, qs, pts):
     n_mc = sum(q["kind"] == "mc" for q in qs)
     doc, sec = plain_doc()
@@ -823,7 +900,26 @@ def to_pdf(path):
     with tempfile.TemporaryDirectory() as t:
         subprocess.run(["soffice", f"-env:UserInstallation=file://{t}/u", "--headless", "--convert-to", "pdf", "--outdir", str(path.parent), str(path)],
                        check=True, capture_output=True)
-    return path.with_suffix(".pdf")
+    pdf = path.with_suffix(".pdf")
+    mask_last_footer(pdf)
+    return pdf
+
+
+def mask_last_footer(pdf):
+    """마지막 면의 '< 다음 면 계속 >'을 지운다. Word는 쪽 번호 조건을 쓸 수 있지만 LibreOffice는 IF 필드를 계산하지 않는다."""
+    from pypdf import PdfReader, PdfWriter
+    from reportlab.pdfgen import canvas
+    from reportlab.lib.units import mm
+    r = PdfReader(str(pdf))
+    page = r.pages[-1]
+    if "다음면계속" not in re.sub(r"\s", "", page.extract_text() or ""): return
+    buf = io.BytesIO(); c = canvas.Canvas(buf, pagesize=(210 * mm, 297 * mm))
+    c.setFillColorRGB(1, 1, 1)
+    c.rect(140 * mm, (297 - 276.0) * mm, 56 * mm, 5.4 * mm, fill=1, stroke=0); c.save()
+    buf.seek(0); page.merge_page(PdfReader(buf).pages[0])
+    w = PdfWriter()
+    for pg in r.pages: w.add_page(pg)
+    with open(pdf, "wb") as f: w.write(f)
 
 
 def main():
@@ -831,17 +927,15 @@ def main():
     from pypdf import PdfReader
     for st in SETS:
         name = f"자료구조 모의고사 {st['title']}"
-        # 기출처럼 6면이 되도록 문항 사이 간격을 고른다(6면 안에 드는 가장 넓은 간격)
-        for gap in (20, 16, 12, 9, 6, 4, 2):
-            doc, qs, pts = exam_docx(st, gap)
-            p = OUT / f"{name}.docx"; save(doc, p)
-            if "--docx" in sys.argv: break
-            n = len(PdfReader(str(to_pdf(p))).pages)
-            print(st["title"], "간격", gap, n, "쪽")
-            if n <= 6: break
+        # 면 수는 문항에 맞춘다(기출도 과목마다 4~7면). 문항 품질을 면 수보다 앞세운다
+        doc, qs, pts, annex = exam_docx(st, 10)
+        p = OUT / f"{name}.docx"; save(doc, p)
         pk = OUT / f"{name} 정답.docx"; save(key_docx(st, qs, pts), pk)
         pe = OUT / f"{name} 해설.docx"; save(explain_docx(st, qs, pts), pe)
-        for f in (p, pk, pe) if "--docx" not in sys.argv else ():
+        files = [p, pk, pe]
+        if annex:
+            pa = OUT / f"{name} 별지.docx"; save(annex_docx(st, annex), pa); files.append(pa)
+        for f in files if "--docx" not in sys.argv else ():
             pdf = to_pdf(f)
             print(pdf, len(PdfReader(str(pdf)).pages), "쪽")
 
