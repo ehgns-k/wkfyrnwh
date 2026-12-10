@@ -200,7 +200,7 @@ const fakeHost = () => {
 	await p.click("[data-mock='1']"); await wait();
 	await shot("mock-exam");
 	const firstMc = await p.evaluate(() => IMAP[Mock.X.ids[0]]);
-	await key(String(firstMc.answer % 5 + 1));
+	await key(String(Array.isArray(firstMc.answer) ? [1, 2, 3, 4, 5].find(n => !firstMc.answer.includes(n)) : firstMc.answer % 5 + 1));
 	await p.evaluate(() => Mock.submit()); await wait();
 	ok((await p.textContent(".done h2")).trim().startsWith("0 /"), "빈 답안은 0점");
 	ok(await p.evaluate(id => S.items[id] && S.items[id].box === 0, firstMc.id), "틀린 모의고사 문항 기록");

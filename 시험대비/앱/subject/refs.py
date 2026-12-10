@@ -23,7 +23,7 @@ CODE = {
     "searchNode": ("Chapter07", "05 이진탐색트리 탐색", "searchNode"),
     "BST.findMin": BST + ("findMin",), "BST.deleteNode": BST + ("deleteNode",),
     "addEdge": GRAPH + ("addEdge",), "DFS": ("Chapter08", "03 깊이 우선 탐색 DFS", "DFS"), "BFS": ("Chapter08", "04 너비 우선 탐색 BFS", "BFS"),
-    "selectionSort": ("Chapter09", "01 선택 정렬", "selectionSort"), "bubbleSort": ("Chapter09", "03 버블 정렬 개선", "bubbleSort"),
+    "selectionSort": ("Chapter09", "01 선택 정렬", "selectionSort"), "insertionSort": ("Chapter09", "04 삽입 정렬", "insertionSort"), "bubbleSort": ("Chapter09", "03 버블 정렬 개선", "bubbleSort"),
     "swap": ("Chapter09", "05 퀵 정렬", "swap"), "partition": ("Chapter09", "05 퀵 정렬", "partition"),
     "quickSort": ("Chapter09", "05 퀵 정렬", "quickSort"),
     "merge": ("Chapter09", "06 병합 정렬", "merge"), "mergeSort": ("Chapter09", "06 병합 정렬", "mergeSort"),

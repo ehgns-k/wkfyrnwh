@@ -9,12 +9,12 @@ from config import APP, MANUSCRIPT, CLASS_CODE, META, CODE_LANG, CHAPTERS
 from studykit import blanks, questions, csource, judgekit, output
 from studykit.markdown import Html
 from mock import MOCK
-import mock2, mock3, mock_merge  # 모의고사 2, 3회와 병합 정렬 문항을 MOCK 뒤에 붙인다
+import mock2, mock3, mock_merge, mock4  # 모의고사 2, 3회, 병합 정렬, 출제경향 반영 문항을 MOCK 뒤에 붙인다
 from practice import CH, MC, KILLER, PARTS, STEM, BLANK_ALT
 from refs import REWORD, CTX, CODE, REFS, class_code
 from judge_tests import J, HEAD
 from items import ITEMS
-from mock_sets import SETS, MINUTES, POINTS, BLUEPRINT, points
+from mock_sets import SETS, MINUTES, BLUEPRINT, points
 
 H = Html()
 src = csource.CSource(CLASS_CODE)
@@ -115,7 +115,7 @@ for st in SETS:
         got = (sum(q["ch"] == ch and q["kind"] != "wr" for q in qs), sum(q["ch"] == ch and q["kind"] == "wr" for q in qs))
         assert got == (m, w), (st["title"], ch, got)
     st["ids"] = [q["id"] for q in sorted(qs, key=lambda q: (q["kind"] == "wr", q["ch"], q["no"]))]
-    st["pts"] = points([(q["id"], "wr" if q["kind"] == "wr" else "mc", q["killer"], len(q.get("parts") or [])) for q in qs])
+    st["pts"] = points([(q["id"], "wr" if q["kind"] == "wr" else "mc", q["ch"], q["killer"], len(q.get("parts") or [])) for q in qs])
     for i in st["ids"]:
         if i not in HAVE:
             ITEMLIST.append(question_item(i, {})); HAVE.add(i)
