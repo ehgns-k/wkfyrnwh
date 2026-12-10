@@ -62,12 +62,12 @@ def build(st):
 
 
 CSS = """
-@page { size: A4; margin: 17mm 13mm 15mm 13mm; }
+@page { size: A4; margin: 15mm 12mm 13mm 12mm; }
 * { box-sizing: border-box; }
-body { font-family: 'NanumMyeongjo', serif; font-size: 9.6pt; line-height: 1.55; color: #000; margin: 0; }
+body { font-family: 'NanumMyeongjo', serif; font-size: 9.2pt; line-height: 1.45; color: #000; margin: 0; }
 code, pre, .bx { font-family: 'NanumGothicCoding', monospace; }
 code { font-size: 8.8pt; }
-pre { font-size: 8.1pt; line-height: 1.38; margin: 5px 0; padding: 5px 7px; border: 0.6pt solid #888; white-space: pre-wrap; word-break: break-all; tab-size: 4; }
+pre { font-size: 7.6pt; line-height: 1.3; margin: 4px 0; padding: 4px 6px; break-inside: avoid; border: 0.6pt solid #888; white-space: pre-wrap; word-break: break-all; tab-size: 4; }
 pre code { font-size: inherit; }
 p { margin: 3px 0; }
 .top { border-bottom: 1.6pt solid #000; padding-bottom: 6px; margin-bottom: 6px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; }
@@ -80,13 +80,15 @@ p { margin: 3px 0; }
 .note { font-size: 9pt; margin: 0 0 8px; padding: 0 2px; }
 .note div::before { content: "◦ "; }
 .cols { column-count: 2; column-gap: 9mm; column-rule: 0.8pt solid #000; column-fill: auto; }
+.sec, .secnote { break-after: avoid; }
 .sec { column-span: none; text-align: center; font-family: 'NanumGothic', sans-serif; font-weight: 700; font-size: 10.5pt; margin: 2px 0 6px; }
 .secnote { font-size: 8.6pt; font-weight: 700; margin: -2px 0 8px; }
-.q { break-inside: avoid; margin-bottom: 15px; }
-.q.long { break-inside: auto; }
+/* 문항은 상자 단위로만 나눈다. 수업 코드 상자는 길어서 다음 단으로 이어질 수 있다 */
+.q { margin-bottom: 12px; }
+.stem, .bogi, .opts, .parts { break-inside: avoid; }
 .q .no { font-weight: 700; }
 .q .pt { white-space: nowrap; }
-.bogi { border: 0.8pt solid #000; padding: 9px 8px 5px; margin: 10px 0 6px; position: relative; }
+.bogi { border: 0.8pt solid #000; padding: 9px 8px 5px; margin: 9px 0 5px; position: relative; }
 .bogi .t { position: absolute; top: -0.75em; left: 0; right: 0; text-align: center; }
 .bogi .t span { background: #fff; padding: 0 6px; font-family: 'NanumGothic', sans-serif; font-size: 8.8pt; }
 .bogi div.it { padding-left: 1.6em; text-indent: -1.6em; margin: 2px 0; }
@@ -95,10 +97,11 @@ p { margin: 3px 0; }
 .opts div { padding-left: 1.4em; text-indent: -1.4em; }
 .refs { margin: 5px 0; }
 .refs .rn { font-family: 'NanumGothic', sans-serif; font-size: 7.8pt; margin-top: 4px; }
-.refs pre { font-size: 7.4pt; line-height: 1.3; border-style: dashed; margin: 1px 0 3px; }
+.refs .rn { break-after: avoid; }
+.refs pre { font-size: 6.9pt; line-height: 1.22; border-style: dashed; margin: 1px 0 3px; break-inside: auto; }
 .bx { display: inline-block; width: 11ch; border: 0.8pt solid #000; text-align: center; line-height: 1.15; font-size: 7.8pt; vertical-align: baseline; }
 .parts { margin-top: 6px; }
-.parts .pp { display: flex; gap: 6px; align-items: flex-end; margin: 7px 0; }
+.parts .pp { display: flex; gap: 6px; align-items: flex-end; margin: 11px 0; }
 .parts .pp .lb { flex: none; max-width: 60%; }
 .parts .pp .ln { flex: 1; border-bottom: 0.6pt solid #000; height: 1.2em; }
 .parts .blk { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; }
@@ -152,10 +155,10 @@ def exam_html(st, qs, rows, pts):
         ps = [m for m in re.finditer(r"<p>(.*?)</p>", stem, re.S)]
         tgt = next((m for m in ps if re.search(r"[?]|시오\.|하였다\.", m.group(1))), ps[0] if ps else None)
         stem = stem[:tgt.end() - 4] + ptag + stem[tgt.end() - 4:] if tgt else stem + ptag
-        body = [stem]
-        if r["bogi"]:
-            body.append('<div class="bogi"><div class="t"><span>&lt; 보 기 &gt;</span></div>' +
-                        "".join(f'<div class="it">{c}. {b}</div>' for c, b in zip("ㄱㄴㄷㄹㅁ", r["bogi"])) + "</div>")
+        body = [f'<div class="stem">{stem}</div>']
+        if r["bogi"]:   # 발문과 <보기>는 같은 단에 둔다
+            body[0] = body[0][:-len("</div>")] + ('<div class="bogi"><div class="t"><span>&lt; 보 기 &gt;</span></div>' +
+                        "".join(f'<div class="it">{c}. {b}</div>' for c, b in zip("ㄱㄴㄷㄹㅁ", r["bogi"])) + "</div></div>")
         if r["refs"]:
             body.append('<div class="refs">' + "".join(f'<div class="rn">수업 코드: {html.escape(n)}</div><pre>{html.escape(c)}</pre>' for n, c in r["refs"]) + "</div>")
         if q["kind"] == "mc":
@@ -172,8 +175,7 @@ def exam_html(st, qs, rows, pts):
                 parts.append(f'<div class="pp"><span class="lb">({j + 1 + bool(blank)}) {l} :</span><span class="ln"></span></div>')
             parts.append("</div>")
             body.append("".join(parts))
-        long = len(r["refs"]) >= 3 or sum(b.count("\n") for b in body) > 60
-        out.append(f'<div class="q{" long" if long else ""}">' + "".join(body) + "</div>")
+        out.append('<div class="q">' + "".join(body) + "</div>")
     out.append('<div class="end">※ 마지막 면입니다.<div class="chk">* 확인 사항<br>◦ 답안지의 학번, 성명을 확인하시오.<br>◦ 서답형은 문항 번호와 세부 기호를 썼는지 확인하시오.</div></div>')
     out.append("</div>")
     return page(f"자료구조 모의고사 {st['title']}", "".join(out))

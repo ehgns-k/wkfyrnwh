@@ -168,7 +168,7 @@ const fakeHost = () => {
 	// 모의고사: 나가면 경고, 기록 없음
 	await p.evaluate(() => { S.items = {}; S.mock = {}; S.ses = null; home(); }); await wait();
 	const sets = await p.evaluate(() => D.mock.sets.map(s => s.ids.length));
-	ok(sets.length === 3 && sets.every(n => n === 30), "모의고사 회차마다 30문항", sets.join(","));
+	ok(sets.length === 3 && sets.every(n => n === 20), "모의고사 회차마다 20문항", sets.join(","));
 	ok(await p.evaluate(() => D.mock.sets.every(s => Math.round(10 * s.ids.reduce((a, id) => a + s.pts[id], 0)) === 1000)), "회차마다 배점 합 100");
 	let dialogs = [];
 	p.on("dialog", d => { dialogs.push(d.message()); d.accept(); });

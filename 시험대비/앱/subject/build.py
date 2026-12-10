@@ -110,7 +110,7 @@ DRILL = [it["id"] for it in ITEMLIST]
 HAVE = {it["id"] for it in ITEMLIST}
 for st in SETS:
     qs = [QMAP[i] for i in st["ids"]]
-    assert len(set(st["ids"])) == 30, st["title"]
+    assert len(set(st["ids"])) == sum(m + w for m, w in BLUEPRINT.values()) == 20, st["title"]
     for ch, (m, w) in BLUEPRINT.items():
         got = (sum(q["ch"] == ch and q["kind"] != "wr" for q in qs), sum(q["ch"] == ch and q["kind"] == "wr" for q in qs))
         assert got == (m, w), (st["title"], ch, got)
