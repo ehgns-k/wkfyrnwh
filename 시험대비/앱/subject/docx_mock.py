@@ -78,6 +78,14 @@ SUBQ = {
              "실행이 끝난 뒤 stack[0] ~ stack[2]에 저장된 값을 차례로 쓰시오."],
 }
 
+# 묶음 문항(기술·가정 기출 '[18~19] 다음을 읽고 물음에 답하시오.'). 첫 문항 id: (문항 id들, 제시문 첫 문장)
+# 묶음의 수업 코드는 제시문에 한 번만 싣는다. 같은 회차의 다른 문항은 이미 실은 수업 코드를 다시 싣지 않는다.
+GROUPS = {
+    "M9": (("M9", "M10"), "다음은 수업의 배열 스택 코드이다."),
+    "M40": (("M40", "M41"), "다음은 수업의 배열 스택 코드이다."),
+    "M70": (("M70", "M71"), "다음은 수업의 배열 스택 코드이다."),
+}
+
 # 트리 그림. 괄호 표기: 노드(왼쪽, 오른쪽), 빈 자식은 비워 둔다. 앱은 같은 트리를 글자 그림으로 보여 준다.
 TREES = {"M14": "8(3(1,6(4,7)),10(,14(13,)))", "M16": "50(40(30,),60)", "M48": "A(B(D,E),C(F,))", "M77": "A(B(D,E(G,)),C(,F))"}
 
@@ -270,7 +278,8 @@ class Exam:
     def __init__(self, title, sub, pages_hint=6):
         self.doc = Document()
         self.title, self.sub = title, sub
-        self.shown = {}
+        self.printed = set()      # 이미 실은 수업 코드
+        self.grouped = set()      # 묶음 제시문에 수업 코드가 있는 문항
         self.gap = 8
         st = self.doc.styles["Normal"]
         st.font.size = Pt(BODY); st.font.name = SERIF
@@ -370,7 +379,7 @@ class Exam:
         p = self.p(before=before, after=10 if before == 14 else 2, line=16, align=WD_ALIGN_PARAGRAPH.CENTER, keep=True)
         set_font(p.add_run(f"< {text} >"), SERIF, 10.5, bold=True)
 
-    def box(self, lines, title=None, code=True, width=COL):
+    def box(self, lines, title=None, code=True, width=COL, keep_next=True):
         """코드 상자. lines: [(들여쓰기 단계, 문자열)]. 빈칸 ㉠ 등은 같은 크기의 상자로 그린다."""
         t = table(self.doc, 1, [width])
         c = t.rows[0].cells[0]
@@ -378,11 +387,11 @@ class Exam:
         first = c.paragraphs[0]
         size, line = (CODE, CODE_LINE) if code else (BODY, 12)
         if title:
-            pfmt(first, line=line + 1, before=1, keep=True, align=WD_ALIGN_PARAGRAPH.LEFT)
+            pfmt(first, line=line + 1, before=1, align=WD_ALIGN_PARAGRAPH.LEFT)
             set_font(first.add_run(f"<{title}>"), SERIF, size + 0.3, bold=True)
         for k, (lv, s) in enumerate(lines):
             p = first if (k == 0 and not title) else c.add_paragraph()
-            pfmt(p, line=line, left=3.6 * lv, align=WD_ALIGN_PARAGRAPH.LEFT, hanging=0, keep=len(lines) <= 28)
+            pfmt(p, line=line, left=3.6 * lv, align=WD_ALIGN_PARAGRAPH.LEFT, hanging=0)
             if k == len(lines) - 1: p.paragraph_format.space_after = Pt(1.5)
             for part in re.split(f"([{BLANK_SYM}])", s):
                 if not part: continue
@@ -393,9 +402,9 @@ class Exam:
                     rpr.append(b)
                 else:
                     set_font(p.add_run(part), SERIF, size)
-        if len(lines) <= 28: t.rows[0]._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
+        t.rows[0]._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))   # 상자는 쪼개지 않는다(기출과 같음)
         cell_margins(t, top=0.6, left=1.8, bottom=0.6, right=1.5)
-        self.p(line=3, keep=True)
+        self.p(line=3, keep=keep_next)
         return t
 
     def bogi(self, items):
@@ -500,6 +509,20 @@ def exam_docx(st, gap=8):
              "문항 번호와 문항 내 세부 기호를 반드시 기입한 후 답안을 작성하시오(미기입한 서답형 답안은 오답 처리됨)."])
     E.section_title("선택형 문항")
     for k, q in enumerate(qs):
+        if q["id"] in GROUPS:
+            members, intro = GROUPS[q["id"]]
+            idx = [i for i, x in enumerate(qs) if x["id"] in members]
+            assert idx == list(range(k, k + len(members))), members
+            E.grouped.update(members)
+            p = E.p(before=E.gap, keep=True)
+            set_font(p.add_run(f"[{k + 1}~{k + len(members)}] {intro} 다음을 읽고 물음에 답하시오."), SERIF, BODY)
+            refs = []
+            for x in qs[k:k + len(members)]:
+                refs += [r for r in x["refs"] if r not in refs]
+            for j, n in enumerate(refs):
+                name, code = class_code(src, n)
+                E.printed.add(n)
+                E.box(code_lines(code), title=f"수업 코드: {name}", keep_next=j == len(refs) - 1)
         if q["kind"] == "wr" and k == n_mc:
             E.section_title("서답형(단답형) 문항", before=18)
             p = E.p(left=2.5, hanging=0, before=0, after=6, keep=True)
@@ -523,6 +546,7 @@ def question(E, q, no, pt, first=False):
     # 배점은 묻는 문장 끝에 붙인다
     ask = next((i for i, (t, v) in enumerate(blocks) if t == "para" and re.search(r"\?|시오\.", v)), 0)
     gap = E.gap if not first else 4
+    if q["id"] in E.grouped and q["id"] in GROUPS: gap = 4
     for i, (kind, v) in enumerate(blocks):
         if kind == "para":
             p = E.p(hanging=3.2 if i == 0 else 0, left=0 if i == 0 else 3.2, before=gap if i == 0 else 2, keep=True)
@@ -537,17 +561,13 @@ def question(E, q, no, pt, first=False):
         elif kind == "pre":
             figure(E, q["id"], v)
     if bogi: E.bogi(bogi)
-    # 앞 문항에 이미 실은 수업 코드는 다시 싣지 않고 문항 번호만 적는다
-    again = {}
-    for n in q["refs"]:
+    # 문제에서 쓰는 수업 코드. 묶음 제시문에 이미 실은 코드는 다시 싣지 않는다
+    todo = [n for n in q["refs"] if q["id"] not in E.grouped and n not in E.printed]
+    for j, n in enumerate(todo):
         name, code = class_code(src, n)
-        if name in E.shown:
-            again.setdefault(E.shown[name], []).append(name); continue
-        E.shown[name] = no.rstrip(".")
-        E.box(code_lines(code), title=f"수업 코드: {name}")
-    for at, names in again.items():
-        p = E.p(left=3.2, before=1, after=2, keep=True)
-        set_font(p.add_run(f"※ 수업 코드 {', '.join(names)}는 {at}번 문항의 코드와 같다."), SERIF, BODY)
+        E.printed.add(n)
+        # 수업 코드 상자 사이에서는 단을 넘길 수 있다. 마지막 상자는 선지와 붙여 둔다
+        E.box(code_lines(code), title=f"수업 코드: {name}", keep_next=j == len(todo) - 1)
     if q["kind"] == "mc":
         E.options([to_sym(o) for o in q["options"]])
     else:
@@ -577,7 +597,7 @@ def figure(E, qid, text):
         for i, row in enumerate(t.rows):
             for j, c in enumerate(row.cells):
                 cell_border(c, top=4 if i == 1 else 0, bottom=4 if i == n else 0, left=4 if j == 1 else 0, right=4 if j == n else 0)
-                p = c.paragraphs[0]; pfmt(p, line=12, align=WD_ALIGN_PARAGRAPH.CENTER)
+                p = c.paragraphs[0]; pfmt(p, line=12, align=WD_ALIGN_PARAGRAPH.CENTER, keep=i < n)
                 set_font(p.add_run(vals[i][j]), SERIF, BODY, bold=(i == 0 or j == 0))
         E.p(line=4)
         return
@@ -588,14 +608,16 @@ def end_box(E):
     p = E.p(before=20, after=8, line=20, align=WD_ALIGN_PARAGRAPH.CENTER, keep=True)
     set_font(p.add_run("※ 마지막 면입니다."), SANS, 13, bold=True)
     t = table(E.doc, 1, [COL])
+    t.rows[0]._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
     c = t.rows[0].cells[0]; cell_border(c, top=4, left=4, bottom=4, right=4)
-    p = c.paragraphs[0]; pfmt(p, line=LINE, before=2)
+    p = c.paragraphs[0]; pfmt(p, line=LINE, before=2, keep=True)
     set_font(p.add_run("* 확인 사항"), SERIF, BODY, bold=True)
-    p = c.add_paragraph(); pfmt(p, line=LINE, hanging=2.2, after=2)
+    p = c.add_paragraph(); pfmt(p, line=LINE, hanging=2.2, after=2, keep=True)
     set_font(p.add_run("◦ 답안지의 해당란에 필요한 내용을 정확히 기입(표기)했는지 확인하시오."), SERIF, BODY)
     cell_margins(t, top=0.5, left=1.8, bottom=0.5, right=1.8)
     E.p(line=6, keep=True)
     t = table(E.doc, 1, [COL])
+    t.rows[0]._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
     c = t.rows[0].cells[0]; cell_border(c, top=4, left=4, bottom=4, right=4)
     for k, line in enumerate(["※ 이 문제의 저작권은 충남삼성고등학교에 있으며, 저작권법에 의해 보호를 받습니다. 전재와 복제는 금지되며, 이를 어길 시 법률에 의해 처벌될 수 있습니다.",
                               "※ 교육과정상 선행출제된 문제 없음."]):
@@ -809,11 +831,14 @@ def main():
     from pypdf import PdfReader
     for st in SETS:
         name = f"자료구조 모의고사 {st['title']}"
-        # 기출처럼 6면이 되도록 문항 사이 간격을 늘려 본다
-        for gap in (8, 11, 14, 17, 20, 24):
+        # 기출처럼 6면이 되도록 문항 사이 간격을 고른다(6면 안에 드는 가장 넓은 간격)
+        for gap in (20, 16, 12, 9, 6, 4, 2):
             doc, qs, pts = exam_docx(st, gap)
             p = OUT / f"{name}.docx"; save(doc, p)
-            if "--docx" in sys.argv or len(PdfReader(str(to_pdf(p))).pages) >= 6: break
+            if "--docx" in sys.argv: break
+            n = len(PdfReader(str(to_pdf(p))).pages)
+            print(st["title"], "간격", gap, n, "쪽")
+            if n <= 6: break
         pk = OUT / f"{name} 정답.docx"; save(key_docx(st, qs, pts), pk)
         pe = OUT / f"{name} 해설.docx"; save(explain_docx(st, qs, pts), pe)
         for f in (p, pk, pe) if "--docx" not in sys.argv else ():
