@@ -2,16 +2,18 @@
 #   function: 함수 하나를 바로 위 주석과 함께 (문항의 '참고 코드')
 #   context:  코드 문항이 쓰는 전역 선언(매크로, 구조체, 전역 변수)만 (문항 코드 위에 표시)
 # 파일은 (폴더 이름 앞부분, 파일 이름 앞부분)으로 찾는다. 예: ("Chapter04", "02 단순연결리스트")
+# 선생님이 정리한 코드(저장소 최상위 코드 정리/의 .txt)도 같은 방법으로 찾는다.
 import re
 
 
 class CSource:
-    def __init__(self, root):
-        self.root = root
+    def __init__(self, *roots):
+        self.roots = roots
 
     def lines(self, folder, file):
-        d = next(p for p in self.root.glob(folder + "*") if p.is_dir())
-        return next(d.glob(file + "*.c")).read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+        d = next(p for r in self.roots for p in r.glob(folder + "*") if p.is_dir())
+        f = next(f for f in sorted(d.glob(file + "*")) if f.suffix in (".c", ".txt"))
+        return f.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
 
     def function(self, folder, file, name):
         L = self.lines(folder, file).split("\n")

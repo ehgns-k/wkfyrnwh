@@ -59,7 +59,7 @@ void dDel(D** head, int target) {
 typedef struct S { int data; struct S* next; } S;
 void sFront(S** h, int d) { S* n = malloc(sizeof(S)); n->data = d; n->next = *h; *h = n; }
 void sAfter(S* h, int t, int d) { for (S* c = h; c; c = c->next) if (c->data == t) { S* n = malloc(sizeof(S)); n->data = d; n->next = c->next; c->next = n; return; } printf("[nf%d]", t); }
-void sDel(S** head, int target) { S* prev = NULL; S* curr = *head; while (curr) { if (curr->data == target) { if (!prev) *head = curr->next; else prev->next = curr->next; free(curr); return; } prev = curr; curr = curr->next; } printf("[nf%d]", target); }
+void sDel(S** head, int target) { S* prev = NULL; S* curr = *head; while (curr) { if (curr->data == target) { if (!prev) *head = curr->next; else prev->next = curr->next; free(curr); return; } prev = curr; curr = curr->next; } }
 void sprint(S* h) { for (; h; h = h->next) printf("%d ", h->data); printf("\n"); }
 /* ---- tail circular ---- */
 void tFront(S** tail, int d) { S* n = malloc(sizeof(S)); n->data = d; if (!*tail) { n->next = n; *tail = n; return; } n->next = (*tail)->next; (*tail)->next = n; }

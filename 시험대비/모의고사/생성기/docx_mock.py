@@ -27,7 +27,7 @@ from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 from PIL import Image, ImageDraw, ImageFont
 
-from config import EXAM, CLASS_CODE
+from config import EXAM, CLASS_CODE, TEACHER_CODE
 import csource
 from mock import MOCK
 import mock2, mock3, mock_merge, mock4, mock5  # noqa: F401  (MOCK 뒤에 나머지 문항을 붙인다)
@@ -36,7 +36,7 @@ from refs import class_code
 
 OUT = EXAM / "모의고사"
 SRC = OUT / "Source"
-src = csource.CSource(CLASS_CODE)
+src = csource.CSource(CLASS_CODE, TEACHER_CODE.parent)
 
 ASSETS = pathlib.Path(__file__).resolve().parent / "assets"
 FIRST_TOP, TITLE_BEFORE, TITLE_AFTER = 42, 6, 17   # pt. 1면 머리말 세로 위치(연도 줄 26mm, 과목명 36mm, 칸 51mm, 굵은 선 65mm)

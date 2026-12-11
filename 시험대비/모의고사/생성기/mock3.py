@@ -359,24 +359,21 @@ int main() {
 wr("04", """다음은 단순 연결 리스트의 삭제 함수이다. 빈칸 (가) ~ (마)를 채우고, main의 출력 결과를 쓰시오.
 
 ```c
-void deleteNode(Node** head, int target) {
-	struct Node* prev = NULL;
-	struct Node* curr = *head;
+void deleteNode(Node** head, int data) {
+	Node* prev = NULL;
+	Node* curr = *head;
 	while (curr != NULL) {
-		if (curr->data == target) {
-			if ( (가) ) {
+		if (curr->data == data) {
+			if ( (가) )
 				 (나) ;
-			}
-			else {
+			else
 				 (다) ;
-			}
 			free(curr);
 			return;
 		}
 		 (라) ;
 		 (마) ;
 	}
-	printf("%d 값을 가진 노드를 찾지 못했습니다.\\n", target);
 }
 
 int main() {
@@ -396,7 +393,7 @@ int main() {
     P("(라)", "code", ["prev = curr"]),
     P("(마)", "code", ["curr = curr->next"]),
     P("printList 출력", "seq", ["3 1"])],
-   "prev가 NULL이면 첫 노드이므로 head 자체를 옮긴다. (라), (마)의 순서를 바꾸면 prev가 curr와 같아진다. 실행: `4 3 2 1` → 4(첫 노드) 삭제 `3 2 1` → 2 삭제 `3 1` → 5는 없어 메시지 출력.",
+   "prev가 NULL이면 첫 노드이므로 head 자체를 옮긴다. (라), (마)의 순서를 바꾸면 prev가 curr와 같아진다. 실행: `4 3 2 1` → 4(첫 노드) 삭제 `3 2 1` → 2 삭제 `3 1` → 5는 없어 리스트가 그대로이다.",
    refs=["단순.insertFront", "단순.printList"])
 
 wr("04", """tail을 사용하는 원형 연결 리스트에 수업 코드의 함수로 다음을 차례로 실행하였다.
@@ -435,10 +432,8 @@ void enqueue(int data) {
 	queue[rear] = data;
 }
 int dequeue() {
-	if (isEmpty()) {
-		printf("큐가 비어 있습니다.\\n");
+	if (isEmpty())
 		return -1;
-	}
 	 (라) ;
 	return (마) ;
 }

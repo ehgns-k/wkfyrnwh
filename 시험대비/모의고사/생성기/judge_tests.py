@@ -1249,24 +1249,21 @@ void insertFront(Node** head, int data) {
     Node* n = (Node*)calloc(1, sizeof(Node));
     n->data = data; n->next = *head; *head = n;
 }
-void deleteNode(Node** head, int target) {
-    struct Node* prev = NULL;
-    struct Node* curr = *head;
+void deleteNode(Node** head, int data) {
+    Node* prev = NULL;
+    Node* curr = *head;
     while (curr != NULL) {
-        if (curr->data == target) {
-            if (@p0@) {
+        if (curr->data == data) {
+            if (@p0@)
                 @p1@;
-            }
-            else {
+            else
                 @p2@;
-            }
             free(curr);
             return;
         }
         @p3@;
         @p4@;
     }
-    printf("%d 값을 가진 노드를 찾지 못했습니다.\n", target);
 }
 static void show(const char* t, Node* head) {
     printf("%s:", t);
@@ -1305,10 +1302,8 @@ void enqueue(int data) {
     queue[rear] = data;
 }
 int dequeue() {
-    if (isEmpty()) {
-        printf("큐가 비어 있습니다.\n");
+    if (isEmpty())
         return -1;
-    }
     @p3@;
     return @p4@;
 }
