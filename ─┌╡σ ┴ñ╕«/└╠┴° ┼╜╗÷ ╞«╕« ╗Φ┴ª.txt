@@ -1,0 +1,93 @@
+Node* deleteNode(Node* root, int data) {
+
+    // 현재 노드가 존재하지 않는 경우
+    // 삭제할 데이터를 찾지 못했으므로 NULL 반환
+    if (root == NULL)
+        return NULL;
+
+
+    // 삭제할 데이터가 현재 노드의 데이터보다 작은 경우
+    if (data < root->data) {
+
+        // 왼쪽 서브트리에서 삭제할 노드를 탐색
+        // 삭제 연산 후 반환된 주소로 왼쪽 자식 연결 갱신
+        root->left = deleteNode(root->left, data);
+    }
+
+
+    // 삭제할 데이터가 현재 노드의 데이터보다 큰 경우
+    else if (data > root->data) {
+
+        // 오른쪽 서브트리에서 삭제할 노드를 탐색
+        // 삭제 연산 후 반환된 주소로 오른쪽 자식 연결 갱신
+        root->right = deleteNode(root->right, data);
+    }
+
+
+    // 삭제할 데이터와 현재 노드의 데이터가 일치하는 경우
+    else {
+
+        // CASE 1. 자식 노드가 없는 경우
+        if (root->left == NULL &&
+            root->right == NULL) {
+
+            // 현재 노드의 메모리 해제
+            free(root);
+
+            // 부모 노드와의 연결을 끊기 위해 NULL 반환
+            return NULL;
+        }
+
+
+        // CASE 2-1. 오른쪽 자식 노드만 존재하는 경우
+        else if (root->left == NULL) {
+
+            // 현재 노드를 삭제하기 전에
+            // 오른쪽 자식 노드의 주소를 임시 저장
+            Node* temp = root->right;
+
+            // 현재 노드의 메모리 해제
+            free(root);
+
+            // 오른쪽 자식 노드의 주소를 반환하여
+            // 부모 노드와 오른쪽 자식 노드를 연결
+            return temp;
+        }
+
+
+        // CASE 2-2. 왼쪽 자식 노드만 존재하는 경우
+        else if (root->right == NULL) {
+
+            // 왼쪽 자식 노드의 주소를 임시 저장
+            Node* temp = root->left;
+
+            // 현재 노드의 메모리 해제
+            free(root);
+
+            // 왼쪽 자식 노드의 주소를 반환하여
+            // 부모 노드와 왼쪽 자식 노드를 연결
+            return temp;
+        }
+
+
+        // CASE 3. 자식 노드가 두 개 존재하는 경우
+        else {
+
+            // 오른쪽 서브트리에서 최솟값을 가진 노드 탐색
+            // 해당 노드의 주소를 temp에 저장
+            Node* temp = findMin(root->right);
+
+            // 최솟값을 현재 노드의 데이터 영역에 복사
+            root->data = temp->data;
+
+            // 데이터 복사로 인해 동일한 값이 존재하므로
+            // 오른쪽 서브트리에서 기존 최솟값 노드를 삭제
+            // 삭제 후 오른쪽 자식의 연결 관계 갱신
+            root->right = deleteNode(
+                root->right, temp->data);
+        }
+    }
+
+    // 삭제 연산이 반영된 현재 서브트리의 루트 주소 반환
+    return root;
+}
