@@ -10,7 +10,7 @@ class CSource:
         self.root = root
 
     def lines(self, folder, file):
-        d = next(self.root.glob(folder + "*"))
+        d = next(p for p in self.root.glob(folder + "*") if p.is_dir())
         return next(d.glob(file + "*.c")).read_text(encoding="utf-8-sig").replace("\r\n", "\n")
 
     def function(self, folder, file, name):

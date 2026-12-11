@@ -1,4 +1,4 @@
-# 컴파일러 채점 테스트를 확인하고 앱에 넣을 형태로 만든다.
+# 서답형 코드 칸의 정답을 컴파일러로 확인한다(check.py가 쓴다).
 #
 # 테스트 정의 J = {키: {blanks|parts, src, same?, wrong?}}
 #   blanks  [빈칸 번호]       코드 빈칸 묶음용. src의 @n@ 자리에 답이 들어간다
@@ -8,14 +8,13 @@
 #   wrong   {칸: [틀렸으므로 걸러져야 하는 답]}
 # check()는 정답으로 채운 프로그램을 실제로 컴파일, 실행해 기대 출력을 만들고
 # 정답의 다른 표기, same은 같은 출력이, wrong은 다른 출력이 나오는지 확인한다.
-# 앱은 학생 답 한 칸만 바꿔 넣은 프로그램의 출력을 기대 출력과 비교한다.
 import re, subprocess, tempfile, pathlib
 
 COMPILE = ["clang", "-std=c11", "-w", "-O0"]
 
 
 def answers(d):
-    """앱 데이터에서 {(묶음 또는 문항, 칸): [정답들]}"""
+    """{(묶음 또는 문항, 칸): [정답들]}"""
     A = {}
     for ch in d["chapters"]:
         for b in ch["blanks"]:
@@ -74,10 +73,3 @@ def check(J, head, d, silent=False):
     if not silent: print("problems", bad)
     assert bad == 0, "채점 테스트 불일치"
     return expect
-
-
-def for_app(J, head, expect):
-    """앱 data.js의 judge 항목. slots는 앱이 학생 답을 넣을 자리 이름"""
-    return {k: {"src": head + v["src"], "expect": expect[k],
-                "slots": ["%d" % n for n in v["blanks"]] if "blanks" in v else ["p%d" % n for n in v["parts"]]}
-            for k, v in J.items()}
