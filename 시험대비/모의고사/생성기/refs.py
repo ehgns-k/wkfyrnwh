@@ -6,6 +6,7 @@ GRAPH = ("Chapter08", "02 인접리스트")
 _A = ("Chapter03", "02 배열 삽입과 삭제")
 _S3, _S4 = ("Chapter04", "03 단순연결리스트 특정 데이터 뒤 삽입"), ("Chapter04", "04 단순연결리스트 삭제")
 _C, _T, _TD = ("Chapter04", "05 원형연결리스트 삽입"), ("Chapter04", "06 원형연결리스트 tail 삽입"), ("Chapter04", "07 원형연결리스트 tail 삭제")
+_D = ("Chapter04", "10 이중연결리스트 더미노드")
 _Q1, _Q2 = ("Chapter06", "01 순차 큐"), ("Chapter06", "02 원형 큐")
 CODE = {
     "insertArray": _A + ("insertArray",), "deleteArray": _A + ("deleteArray",),
@@ -15,6 +16,8 @@ CODE = {
     "tail.insertFront": _T + ("insertFront",), "tail.insertLast": _T + ("insertLast",), "tail.printList": _T + ("printList",),
     "tail.deleteNode": _TD + ("deleteNode",),
     "이중.insertFront": ("Chapter04", "08 이중연결리스트 삽입", "insertFront"),
+    "더미.initList": _D + ("initList",), "더미.insertAfter": _D + ("insertAfter",),
+    "더미.deleteNode": _D + ("deleteNode",), "더미.findNode": _D + ("findNode",),
     "push": ("Chapter05", "01 스택", "push"), "pop": ("Chapter05", "01 스택", "pop"), "peek": ("Chapter05", "01 스택", "peek"),
     "순차큐.enQueue": _Q1 + ("enQueue",), "순차큐.deQueue": _Q1 + ("deQueue",), "순차큐.print": _Q1 + ("print",),
     "원형큐.isEmpty": _Q2 + ("isEmpty",), "원형큐.isFull": _Q2 + ("isFull",), "원형큐.enqueue": _Q2 + ("enqueue",),

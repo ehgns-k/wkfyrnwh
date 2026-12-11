@@ -1,5 +1,5 @@
 # 모의고사 2회 추적형 정답 확인. 출력 앞의 M 번호는 문항 번호이다.
-# 사용: python3 시험대비/앱/subject/verify_mock2.py
+# 사용: python3 시험대비/모의고사/생성기/verify_mock2.py
 J=lambda a:" ".join(map(str,a))
 # M33 forward-loop insert bug: {10,20,30,40} c4 MAX5 insert 99 at 1
 l=[10,20,30,40,0]; c=4; idx=1

@@ -1,10 +1,11 @@
 # 모의고사 회차를 학교 정기고사 양식의 DOCX(시험지, 정답)로 만들고 LibreOffice로 PDF도 만든다.
-# 사용: python3 시험대비/앱/subject/docx_mock.py   (python-docx, fonttools, Pillow, LibreOffice 필요)
-# 결과: 시험대비/모의고사/자료구조 모의고사 N회 인쇄본.pdf(시험지, 별지, 정답, 해설을 양면 인쇄 순서로 합친 것)
+# 사용: python3 시험대비/모의고사/생성기/docx_mock.py   (python-docx, fonttools, Pillow, pypdf, reportlab, LibreOffice, 나눔 글꼴 필요)
+#       문항을 고친 뒤에는 check.py를 먼저 실행한다.
+# 결과: 시험대비/모의고사/자료구조 모의고사 N회.pdf(시험지, 별지, 정답, 해설을 양면 인쇄 순서로 합친 것)
 #       시험대비/모의고사/Source/ 에 문서별 DOCX와 PDF
 #
 # 학교 정기고사 시험지와 똑같이 만든다(혼자 공부하는 데만 쓴다). 기준은 시험대비/학교 기출/의 스캔본이다(300dpi에서 잰 값, 단위 mm).
-# 학교 로고와 꼬리말 로고(subject/assets/)는 2024-2-2 기술·가정 원안지 1면에서 잘라 냈다.
+# 학교 로고와 꼬리말 로고(생성기/assets/)는 2024-2-2 기술·가정 원안지 1면에서 잘라 냈다.
 #   - 용지 A4, 본문 폭 177mm(좌우 여백 16.4), 2단, 단 사이 7.4mm에 세로선
 #   - 1면 머리말: '2024학년도 2학기 2회고사'(고딕), 과목명(굵은 고딕, 자간 넓음), 나이스 번호·성명 칸, 쪽 번호(굵은 기울임), 굵은 선
 #   - 1면 왼쪽 위에 학교 로고(22mm)
@@ -17,7 +18,6 @@
 #   - 서답형: '서1(단답형).' 발문 끝 '물음에 답하시오.', 소문항 (1) (2), 소문항 번호 안내 (수학과 기출 서6)
 import re, io, uuid, shutil, subprocess, pathlib, sys, zipfile, tempfile
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from docx import Document
 from docx.shared import Mm, Pt, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
@@ -28,9 +28,9 @@ from docx.oxml import OxmlElement
 from PIL import Image, ImageDraw, ImageFont
 
 from config import EXAM, CLASS_CODE
-from studykit import csource
+import csource
 from mock import MOCK
-import mock2, mock3, mock_merge, mock4  # noqa: F401  (MOCK 뒤에 나머지 문항을 붙인다)
+import mock2, mock3, mock_merge, mock4, mock5  # noqa: F401  (MOCK 뒤에 나머지 문항을 붙인다)
 from mock_sets import SETS, MINUTES, points
 from refs import class_code
 
@@ -52,7 +52,7 @@ SMALL, SMALL_LINE = 5.6, 7.4  # 긴 코드는 본문에 작게 싣고 별지에 
 LONG = 20                     # 이 줄 수를 넘는 코드가 '긴 코드'
 ANNEX, ANNEX_LINE = 8.4, 11.6 # 별지의 코드 크기
 # 이름이 같은 수업 함수를 구별하는 말(refs의 접두어)
-KIND = {"단순": "단순 연결 리스트", "tail": "tail 원형 연결 리스트", "원형": "원형 연결 리스트", "이중": "이중 연결 리스트",
+KIND = {"단순": "단순 연결 리스트", "tail": "tail 원형 연결 리스트", "원형": "원형 연결 리스트", "이중": "이중 연결 리스트", "더미": "더미 노드 이중 연결 리스트",
         "BST": "이진 탐색 트리", "원형큐": "원형 큐", "순차큐": "순차 큐"}
 PAGE_W, MARGIN, GAP = 210, 16.4, 7.4
 COL = (PAGE_W - 2 * MARGIN - GAP) / 2      # 단 폭 84.9mm
@@ -62,7 +62,7 @@ BLANK = re.compile(r"\((가|나|다|라|마|바|사|아)\)")
 GA = "가나다라마바사아"
 to_sym = lambda s: BLANK.sub(lambda m: BLANK_SYM[GA.index(m.group(1))], s)
 
-# 소문항 문장. 앱에서는 짧은 이름표(parts의 label)로 답을 받고, 시험지에는 학교 양식대로 문장으로 묻는다.
+# 소문항 문장. 소문항 이름표(parts의 label)와 달리 시험지에는 학교 양식대로 문장으로 묻는다.
 # 코드 빈칸은 '(1) 빈칸 ㉠ ~ ㉤에 들어갈 코드를 각각 쓰시오.'로 한 번에 묻는다.
 SUBQ = {
     "M23": ["`insertAfterValue(head, 40, 45)`가 출력하는 메시지를 쓰시오.", "마지막 `printList(head)`의 출력 결과를 쓰시오."],
@@ -94,7 +94,7 @@ GROUPS = {
     "M70": (("M70", "M71"), "다음은 수업의 배열 스택 코드이다."),
 }
 
-# 트리 그림. 괄호 표기: 노드(왼쪽, 오른쪽), 빈 자식은 비워 둔다. 앱은 같은 트리를 글자 그림으로 보여 준다.
+# 트리 그림. 괄호 표기: 노드(왼쪽, 오른쪽), 빈 자식은 비워 둔다.
 TREES = {"M14": "8(3(1,6(4,7)),10(,14(13,)))", "M16": "50(40(30,),60)", "M48": "A(B(D,E),C(F,))", "M77": "A(B(D,E(G,)),C(,F))"}
 
 
@@ -957,7 +957,7 @@ def main():
         for f in files:
             pdf = to_pdf(f); pdfs.append(pdf)
             print(pdf.name, len(PdfReader(str(pdf)).pages), "쪽")
-        out = OUT / f"{name} 인쇄본.pdf"
+        out = OUT / f"{name}.pdf"
         print(out.name, print_pdf(pdfs, out), "쪽")
 
 

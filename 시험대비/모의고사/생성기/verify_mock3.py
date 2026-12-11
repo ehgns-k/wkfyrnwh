@@ -1,6 +1,6 @@
 # 모의고사 3회 추적형 정답 확인. 출력 앞의 M 번호는 문항 번호이다.
 # 연결 리스트, 배열, 스택 문항은 C로, 트리, 그래프, 정렬 문항은 파이썬으로 따라간다.
-# 사용: python3 시험대비/앱/subject/verify_mock3.py (gcc 필요)
+# 사용: python3 시험대비/모의고사/생성기/verify_mock3.py (gcc 필요)
 import subprocess, tempfile, os
 
 C_SRC = r"""
