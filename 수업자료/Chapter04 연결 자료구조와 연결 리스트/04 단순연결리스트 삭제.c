@@ -24,40 +24,47 @@ void insertFront(Node** head, int data) {
 	*head = newNode;
 }
 
-// 특정 데이터를 가진 노드를 삭제하는 함수
-// 맨 앞 노드를 삭제하면 head가 바뀌므로 &head(이중 포인터)를 전달
-void deleteNode(Node** head, int target) {
+void deleteNode(Node** head, int data) {
 
-	// prev는 항상 curr의 바로 이전 노드를 가리킴
-	struct Node* prev = NULL;
-	struct Node* curr = *head;
+	// 현재 노드의 이전 노드를 가리키는 포인터
+	Node* prev = NULL;
 
-	// ① 삭제할 노드 찾기
+	// 현재 탐색 중인 노드를 가리키는 포인터
+	// 첫 번째 노드부터 탐색 시작
+	Node* curr = *head;
+
+	// 현재 노드가 존재하는 동안 반복
 	while (curr != NULL) {
 
-		if (curr->data == target) {
+		// 현재 노드의 데이터가 삭제할 데이터와 일치하는 경우
+		if (curr->data == data) {
 
-			// ② 삭제할 노드의 이전 노드와 다음 노드를 연결
-			if (prev == NULL) {
-				// 맨 앞 노드를 삭제할 때: head를 삭제할 노드의 다음 노드로 연결
+			// 이전 노드가 없다면 첫 번째 노드를 삭제하는 경우
+			if (prev == NULL)
+
+				// head가 삭제할 노드의 다음 노드를 가리키도록 변경
 				*head = curr->next;
-			}
-			else {
-				// 중간 노드, 마지막 노드를 삭제할 때
-				prev->next = curr->next;
-			}
 
-			// ③ 삭제할 노드를 메모리에서 해제
+			// 첫 번째 노드가 아닌 노드를 삭제하는 경우
+			else
+
+				// 이전 노드와 삭제할 노드의 다음 노드를 연결
+				prev->next = curr->next;
+
+			// 삭제할 노드의 동적 할당 메모리 해제
 			free(curr);
+
+			// 삭제가 완료되었으므로 함수 종료
 			return;
 		}
 
-		// prev를 현재 curr 위치로 이동한 후 curr를 다음 노드로 이동
+		// 다음 노드로 이동하기 전에 현재 노드의 주소를 저장
+		// 이전 노드의 주소를 잃어버리지 않도록 함
 		prev = curr;
+
+		// 현재 노드를 다음 노드로 이동
 		curr = curr->next;
 	}
-
-	printf("%d 값을 가진 노드를 찾지 못했습니다.\n", target);
 }
 
 // 출력 함수
@@ -95,8 +102,9 @@ int main() {
 	deleteNode(&head, 50);
 	printList(head);
 
-	// 없는 데이터 삭제
+	// 없는 데이터 삭제: 리스트가 바뀌지 않는다
 	deleteNode(&head, 99);
+	printList(head);
 
 	return 0;
 }

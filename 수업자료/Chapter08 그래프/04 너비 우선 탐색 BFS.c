@@ -15,13 +15,6 @@ Node* adj[MAX] = {NULL};
 // ② 정점의 방문 여부 저장 (0: 미방문, 1: 방문)
 int visited[MAX] = {0};
 
-// ③ 탐색할 정점을 저장하는 큐 생성
-// queue[MAX]: 탐색할 정점 번호 저장
-// front: 다음에 삭제할 정점의 위치
-// rear: 다음에 삽입할 정점의 위치
-int queue[MAX];
-int front = 0, rear = 0;
-
 // 노드 생성
 Node* createNode(int vertex) {
 	Node* newNode = malloc(sizeof(Node));
@@ -50,32 +43,53 @@ void addEdge(int u, int v) {
 	}
 }
 
-// ① 탐색할 시작 정점 설정 — 시작 정점 번호를 함수의 매개변수로 전달받음
-// ④ 시작 정점 방문 처리 및 큐 삽입
-// ⑤ 큐에 저장된 정점들을 반복적으로 탐색 (front < rear: 탐색 계속, front == rear: 큐가 비어 있음)
-// ⑥ 큐에서 탐색할 정점 가져오기 — front 위치의 정점 번호를 v에 저장하고 front 증가, 정점 번호 출력
-// ⑦ 현재 정점의 인접 리스트 접근 — adj[v]
-// ⑧ 인접 리스트 순회 및 정점 번호 확인
-// ⑨ 인접 정점의 방문 여부 확인 — visited[next]가 0인 정점만 큐에 삽입
-// ⑩ 방문하지 않은 인접 정점을 방문 처리하고 큐에 삽입
 void BFS(int start) {
+
+	// 방문할 정점을 저장하기 위한 큐 배열
+	int queue[MAX];
+
+	// front: 다음에 꺼낼 데이터의 인덱스
+	// rear: 다음에 데이터를 삽입할 인덱스
+	int front = 0, rear = 0;
+
+	// 시작 정점을 방문 처리
 	visited[start] = 1;
+
+	// 시작 정점을 큐에 삽입한 후 rear를 1 증가
 	queue[rear++] = start;
 
+	// 큐에 처리하지 않은 정점이 남아 있는 동안 반복
 	while (front < rear) {
+
+		// 큐에서 정점을 하나 꺼내고 front를 1 증가
 		int v = queue[front++];
+
+		// 큐에서 꺼낸 정점 출력
 		printf("%d ", v);
 
+		// 현재 정점 v의 인접 리스트 시작 주소를 저장
 		Node* temp = adj[v];
 
+		// 현재 정점의 모든 인접 정점을 확인
 		while (temp != NULL) {
+
+			// 현재 연결 리스트 노드에 저장된 정점 번호
 			int next = temp->vertex;
 
+			// 해당 인접 정점이 미방문 상태인지 확인
 			if (visited[next] == 0) {
+
+				// 인접 정점을 방문 처리
+				// 동일한 정점이 큐에 중복 삽입되는 것을 방지
 				visited[next] = 1;
+
+				// 방문 처리한 인접 정점을 큐에 삽입
+				// 삽입 후 rear를 1 증가
 				queue[rear++] = next;
 			}
 
+			// 연결 리스트의 다음 노드로 이동하여
+			// 다음 인접 정점을 확인
 			temp = temp->next;
 		}
 	}
