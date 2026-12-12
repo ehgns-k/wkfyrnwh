@@ -1,7 +1,7 @@
 # 모의고사 회차를 학교 정기고사 양식의 DOCX(시험지, 정답)로 만들고 LibreOffice로 PDF도 만든다.
 # 사용: python3 시험대비/모의고사/원본/build.py
 #       문항은 items.py에 있다.
-# 결과: 시험대비/모의고사/자료구조 모의고사 N회.pdf(시험지, 별지, 정답, 해설을 양면 인쇄 순서로 합친 것)
+# 결과: 시험대비/모의고사/자료구조 모의고사 N회.pdf(시험지, 정답을 양면 인쇄 순서로 합친 것)
 #       시험대비/모의고사/Source/ 에 문서별 DOCX와 PDF
 #
 # 학교 정기고사 시험지와 똑같이 만든다(혼자 공부하는 데만 쓴다). 기준은 시험대비/학교 기출/의 스캔본이다(300dpi에서 잰 값, 단위 mm).
@@ -217,6 +217,119 @@ def tree_png(spec):
         g.text((x, y), n[0], fill="black", font=font, anchor="mm")
     buf = io.BytesIO(); im.save(buf, "PNG", dpi=(600, 600)); buf.seek(0)
     return buf, W / 600 * 25.4 * 1.15
+
+
+# ---------------------------------------------------------------- 그림: 연결 리스트, 큐, 인접 리스트
+def _canvas(W, H):
+    im = Image.new("RGB", (int(W), int(H)), "white")
+    return im, ImageDraw.Draw(im), ImageFont.truetype(str(FONT_DIR / FONT_FILES[SERIF][0]), 30), ImageFont.truetype(str(FONT_DIR / FONT_FILES[SERIF][0]), 24)
+
+
+def _arrow(g, a, b, w=3):
+    import math
+    g.line([a, b], fill="black", width=w)
+    ang = math.atan2(b[1] - a[1], b[0] - a[0]); L = 14
+    for s in (0.45, -0.45):
+        g.line([b, (b[0] - L * math.cos(ang + s), b[1] - L * math.sin(ang + s))], fill="black", width=w)
+
+
+def _png(im, scale=1.0):
+    buf = io.BytesIO(); im.save(buf, "PNG", dpi=(600, 600)); buf.seek(0)
+    return buf, im.size[0] / 600 * 25.4 * scale
+
+
+def list_png(spec):
+    """'single head 10 20 30' / 'double head 10 20 30' / 'circular tail 10 20 30'."""
+    kind, name, *vals = spec.split()
+    fw = [44, 72, 44] if kind == "double" else [72, 44]
+    nw, gap, h, top = sum(fw), 70, 56, 90
+    n = len(vals); left = 120 if kind == "double" else 40
+    W = left + n * nw + (n - 1) * gap + (120 if kind != "circular" else 40)
+    H = top + h + (90 if kind == "circular" else 30)
+    im, g, f, fs = _canvas(W, H)
+    xs = [left + i * (nw + gap) for i in range(n)]
+    dot = lambda x, y: g.ellipse([x - 5, y - 5, x + 5, y + 5], fill="black")
+    for x, v in zip(xs, vals):
+        cx = x
+        for k, wd in enumerate(fw):
+            g.rectangle([cx, top, cx + wd, top + h], outline="black", width=3)
+            if (kind == "double" and k == 1) or (kind != "double" and k == 0):
+                g.text((cx + wd / 2, top + h / 2), v, fill="black", font=f, anchor="mm")
+            cx += wd
+    y = top + h / 2
+    nx = lambda x: x + nw - 22            # next 칸 가운데
+    pv = lambda x: x + 22                 # prev 칸 가운데
+    yf, yb = (y - 12, y + 12) if kind == "double" else (y, y)
+    for i in range(n - 1):
+        dot(nx(xs[i]), yf); _arrow(g, (nx(xs[i]), yf), (xs[i + 1], yf))
+        if kind == "double":
+            dot(pv(xs[i + 1]), yb); _arrow(g, (pv(xs[i + 1]), yb), (xs[i] + nw, yb))
+    last = xs[-1]
+    if kind == "circular":
+        yl = top + h + 45
+        dot(nx(last), y)
+        g.line([(nx(last), y), (last + nw + 20, y), (last + nw + 20, yl), (xs[0] - 20, yl), (xs[0] - 20, y)], fill="black", width=3)
+        _arrow(g, (xs[0] - 20, y), (xs[0], y))
+        tx = (xs[0] if name == "head" else last) + fw[0] / 2
+    else:
+        dot(nx(last), yf); g.line([(nx(last), yf), (last + nw + 12, yf)], fill="black", width=3)
+        g.text((last + nw + 18, yf), "NULL", fill="black", font=fs, anchor="lm")
+        if kind == "double":
+            dot(pv(xs[0]), yb); g.line([(pv(xs[0]), yb), (xs[0] - 12, yb)], fill="black", width=3)
+            g.text((xs[0] - 18, yb), "NULL", fill="black", font=fs, anchor="rm")
+        tx = xs[0] + (fw[0] + fw[1] / 2 if kind == "double" else fw[0] / 2)
+    g.text((tx, 22), name, fill="black", font=f, anchor="mm")
+    _arrow(g, (tx, 40), (tx, top))
+    return _png(im)
+
+
+def queue_png(spec):
+    """'front=2 rear=1 : 50 60 20 30 40' (빈 칸은 -)."""
+    head, vals = spec.split(":")
+    kv = dict(t.split("=") for t in head.split())
+    vals = vals.split(); n = len(vals); cw, h = 80, 60
+    W, H = 60 + n * cw + 20, 210
+    im, g, f, fs = _canvas(W, H)
+    x0, y0 = 60, 50
+    for i, v in enumerate(vals):
+        x = x0 + i * cw
+        g.text((x + cw / 2, 25), f"[{i}]", fill="black", font=fs, anchor="mm")
+        g.rectangle([x, y0, x + cw, y0 + h], outline="black", width=3)
+        if v != "-": g.text((x + cw / 2, y0 + h / 2), v, fill="black", font=f, anchor="mm")
+    for k, name in enumerate(("front", "rear")):
+        if name not in kv: continue
+        i = int(kv[name]); x = x0 + i * cw + cw / 2
+        off = -14 if kv.get("front") == kv.get("rear") and k == 0 else (14 if kv.get("front") == kv.get("rear") else 0)
+        _arrow(g, (x + off, y0 + h + 55), (x + off, y0 + h + 5))
+        g.text((x + off, y0 + h + 75), name, fill="black", font=fs, anchor="mm")
+    return _png(im)
+
+
+def adj_png(spec):
+    """여러 줄 '0: 2 1'."""
+    rows = [(l.split(":")[0].strip(), l.split(":")[1].split()) for l in spec.strip().split("\n") if l.strip()]
+    m = max(len(v) for _, v in rows)
+    cw, rh, nw, gap = 60, 60, 100, 50
+    W = 70 + cw + m * (nw + gap) + 120; H = 30 + len(rows) * rh + 30
+    im, g, f, fs = _canvas(W, H)
+    x0 = 70
+    for r, (i, vs) in enumerate(rows):
+        y = 30 + r * rh
+        g.text((x0 - 12, y + rh / 2), f"[{i}]", fill="black", font=fs, anchor="rm")
+        g.rectangle([x0, y, x0 + cw, y + rh], outline="black", width=3)
+        g.ellipse([x0 + cw / 2 - 5, y + rh / 2 - 5, x0 + cw / 2 + 5, y + rh / 2 + 5], fill="black")
+        prev = (x0 + cw / 2, y + rh / 2)
+        for k, v in enumerate(vs):
+            nx = x0 + cw + gap + k * (nw + gap); ny = y + 10
+            _arrow(g, prev, (nx, y + rh / 2))
+            g.rectangle([nx, ny, nx + nw, ny + rh - 20], outline="black", width=3)
+            g.line([(nx + nw * 0.55, ny), (nx + nw * 0.55, ny + rh - 20)], fill="black", width=3)
+            g.text((nx + nw * 0.275, y + rh / 2), v, fill="black", font=f, anchor="mm")
+            prev = (nx + nw * 0.78, y + rh / 2)
+            g.ellipse([prev[0] - 5, prev[1] - 5, prev[0] + 5, prev[1] + 5], fill="black")
+        g.line([prev, (prev[0] + 30, prev[1])], fill="black", width=3)
+        g.text((prev[0] + 36, y + rh / 2), "NULL", fill="black", font=fs, anchor="lm")
+    return _png(im)
 
 
 def matrix(text):
@@ -447,7 +560,7 @@ def md_blocks(text):
     out = []
     for m in re.finditer(r"```(\w*)\n(.*?)```|((?:(?!```).)+)", text, re.S):
         if m.group(2) is not None:
-            out.append(("code" if m.group(1) == "c" else "pre", m.group(2).rstrip("\n")))
+            out.append(({"c": "code", "out": "out"}.get(m.group(1), "pre"), m.group(2).rstrip("\n")))
         else:
             for para in re.split(r"\n\s*\n", m.group(3)):
                 para = para.strip()
@@ -485,7 +598,7 @@ def answer_text(p):
 def exam_docx(st, gap=8):
     qs = [dict(q, id=f"Q{i}") for i, q in enumerate(st["items"])]
     pts = {q["id"]: q["pts"] for q in qs}
-    assert sum(q["pts"] for q in qs if q["kind"] == "mc") == 60 and sum(q["pts"] for q in qs if q["kind"] == "wr") == 40, st["title"]
+    assert round(sum(q["pts"] for q in qs if q["kind"] == "mc"), 1) == 60 and round(sum(q["pts"] for q in qs if q["kind"] == "wr"), 1) == 40, st["title"]
     n_mc = sum(q["kind"] == "mc" for q in qs)
     E = Exam("자료구조", st["title"]); E.gap = gap
     E.headers(YEAR_LINE)
@@ -499,6 +612,17 @@ def exam_docx(st, gap=8):
             E.section_title("서답형(단답형) 문항", before=18)
             p = E.p(left=2.5, hanging=0, before=0, after=6, keep=True)
             set_font(p.add_run("※ 문항 번호와 문항 내 세부 기호를 반드시 기입한 후 답안을 작성하시오(미기입한 서답형 답안은 오답 처리됨)."), SERIF, BODY, bold=True)
+        if q.get("lead"):
+            # 묶음 문항(기술·가정 기출 '[18~19] 다음을 읽고 물음에 답하시오.')
+            lb = md_blocks(to_sym(q["lead"]))
+            p = E.p(before=E.gap, keep=True, hanging=0)
+            set_font(p.add_run(f"[{k + 1}~{k + q['span']}] " + (lb[0][1] + " " if lb[0][0] == "para" else "") + "다음을 읽고 물음에 답하시오."), SERIF, BODY)
+            for kind, v in (lb[1:] if lb[0][0] == "para" else lb):
+                if kind == "code": E.box(code_lines(v), title="C 코드")
+                elif kind == "out": E.box(code_lines(v), title="실행 결과")
+                elif kind == "pre": figure(E, q["id"], v)
+                else:
+                    p = E.p(before=2, keep=True); inline(p, v)
         no = f"{k + 1}." if q["kind"] == "mc" else f"서{k + 1 - n_mc}(단답형)."
         E.no = f"{k + 1}" if q["kind"] == "mc" else f"서{k + 1 - n_mc}"
         question(E, q, no, f"[{pts[q['id']]:.1f}점]", first=(k == 0 or k == n_mc))
@@ -530,6 +654,8 @@ def question(E, q, no, pt, first=False):
                 p = E.p(left=5, hanging=2.4, keep=True); set_font(p.add_run("• "), SERIF, BODY); inline(p, t)
         elif kind == "code":
             E.box(code_lines(v), title="C 코드")
+        elif kind == "out":
+            E.box(code_lines(v), title="실행 결과")
         elif kind == "pre":
             figure(E, q["id"], v)
     if bogi: E.bogi(bogi)
@@ -545,6 +671,12 @@ def question(E, q, no, pt, first=False):
 
 
 def figure(E, qid, text):
+    for key, fn, k, mx in (("list ", list_png, 1.4, COL - 6), ("queue ", queue_png, 2.4, 50), ("adj\n", adj_png, 2.1, 64)):
+        if text.startswith(key):
+            buf, w = fn(text[len(key):])
+            p = E.p(line=None, exact=False, align=WD_ALIGN_PARAGRAPH.CENTER, before=3, after=3, keep=True)
+            p.add_run().add_picture(buf, width=Mm(min(w * k, mx)))
+            return
     if text.startswith("tree "):
         buf, w = tree_png(text[5:].strip())
         p = E.p(line=None, exact=False, align=WD_ALIGN_PARAGRAPH.CENTER, before=3, after=3, keep=True)
@@ -607,7 +739,7 @@ def plain_doc(left=17, top=25, bottom=26):
 
 
 def key_docx(st, qs, pts):
-    """정답 공개(2024-2-2 기술가정 답안지와 같은 모양)와 해설(따로 된 문서)."""
+    """정답 공개(2024-2-2 기술가정 답안지와 같은 모양)."""
     n_mc = sum(q["kind"] == "mc" for q in qs)
     doc, sec = plain_doc()
     sec.footer.paragraphs[0].add_run().add_picture(str(ASSETS / "cnsa_footer.png"), width=Mm(27.4))
@@ -704,31 +836,6 @@ def annex_docx(st, annex):
         pfmt(c.paragraphs[0], line=4)
         E.box(lines, title=title, width=W - 26, size=(ANNEX, ANNEX_LINE), container=c)
         pfmt(c.add_paragraph(), line=4)
-    return doc
-
-
-def explain_docx(st, qs, pts):
-    n_mc = sum(q["kind"] == "mc" for q in qs)
-    doc, sec = plain_doc()
-    p = doc.add_paragraph(); set_font(p.add_run(f"자료구조 {st['title']} 해설"), SANS, 13, True)
-    border(p._p.get_or_add_pPr(), "bottom", sz=10, space=1)
-    new = doc.add_section(WD_SECTION.CONTINUOUS)
-    cols = new._sectPr.find(qn("w:cols"))
-    if cols is None: cols = OxmlElement("w:cols"); new._sectPr.append(cols)
-    cols.set(qn("w:num"), "2"); cols.set(qn("w:space"), str(int(8 / 25.4 * 1440))); cols.set(qn("w:sep"), "1")
-    for i, q in enumerate(qs):
-        no = f"{i + 1}." if i < n_mc else f"서{i + 1 - n_mc}."
-        p = doc.add_paragraph(); pfmt(p, line=None, exact=False, before=0, after=5, hanging=4)
-        p.paragraph_format.line_spacing = 1.25
-        set_font(p.add_run(no + " "), SERIF, 8.5, True)
-        if q["kind"] == "mc": set_font(p.add_run(CIRC[q["answer"] - 1] + " "), SERIF, 8.5, True)
-        set_font(p.add_run(f"[{pts[q['id']]:.1f}점] "), SERIF, 8.5)
-        ex = to_sym(q["explain"]).replace("\n", " ")
-        for part in re.split(r"(\*\*.+?\*\*|`[^`]+`)", ex):
-            if not part: continue
-            if part.startswith("**"): set_font(p.add_run(part[2:-2]), SERIF, 8.5, True)
-            elif part.startswith("`"): set_font(p.add_run(part[1:-1]), SERIF, 8.5)
-            else: set_font(p.add_run(part), SERIF, 8.5)
     return doc
 
 
@@ -851,7 +958,7 @@ def print_pdf(parts, out):
     w = PdfWriter()
     for f in parts:
         r = PdfReader(str(f))
-        w.append(r, outline_item=f.stem)
+        w.append(r)
         if len(r.pages) % 2:
             box = r.pages[0].mediabox
             w.add_blank_page(width=box.width, height=box.height)
@@ -871,8 +978,7 @@ def main():
         if annex:
             pa = SRC / f"{name} 별지.docx"; save(annex_docx(st, annex), pa); files.append(pa)
         pk = SRC / f"{name} 정답.docx"; save(key_docx(st, qs, pts), pk)
-        pe = SRC / f"{name} 해설.docx"; save(explain_docx(st, qs, pts), pe)
-        files += [pk, pe]
+        files += [pk]
         if "--docx" in sys.argv: continue
         pdfs = []
         for f in files:
@@ -880,7 +986,19 @@ def main():
             print(pdf.name, len(PdfReader(str(pdf)).pages), "쪽")
         out = OUT / f"{name}.pdf"
         print(out.name, print_pdf(pdfs, out), "쪽")
+        for f in pdfs:
+            printable(f)
+        printable(out, raster=True)
 
+
+def printable(pdf, raster=False):
+    """Ghostscript로 PDF 1.4로 다시 쓴다(pypdf로 합친 PDF를 읽지 못하는 Canon 프린터가 있다).
+    인쇄본은 400dpi 흑백 이미지로 만들어 프린터가 글꼴을 읽지 않아도 되게 한다."""
+    tmp = pdf.with_suffix(".tmp")
+    dev = ["-sDEVICE=pdfimage8", "-r400"] if raster else ["-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.4", "-dPDFSETTINGS=/printer",
+                                                          "-dEmbedAllFonts=true", "-dSubsetFonts=true", "-dAutoRotatePages=/None"]
+    subprocess.run(["gs", "-q", "-dNOPAUSE", "-dBATCH", "-dSAFER", *dev, f"-sOutputFile={tmp}", str(pdf)], check=True)
+    tmp.replace(pdf)
 
 if __name__ == "__main__":
     main()
