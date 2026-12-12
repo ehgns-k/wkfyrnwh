@@ -2,7 +2,7 @@
 
 `자료구조 모의고사 N회.pdf`는 시험지와 정답을 양면 인쇄 순서로 합친 인쇄본이다. 프린터가 글꼴을 읽지 못하는 문제를 피하려고 400dpi 컬러 이미지로 만들었다. 글자를 선택할 수 있는 문서별 DOCX와 PDF는 `Source/`에 있다.
 
-Canon 잉크젯 등 USB 직접 인쇄에서 PDF를 읽지 못하는 프린터는 `USB 인쇄용/`의 JPG(쪽마다 A4, 300dpi)를 USB 최상위 폴더에 복사해 인쇄한다. `mockN_p1~p5.jpg`가 시험지, `mockN_answer.jpg`가 정답이다.
+Canon GX7100은 USB 직접 인쇄에서 Canon 스캔 프로그램으로 만든 PDF만 인쇄한다. 이런 프린터는 `USB 인쇄용/`의 JPG(쪽마다 A4, 300dpi, Exif)를 USB 최상위 폴더에 복사해 인쇄한다. `mockN_p1~p5.jpg`가 시험지, `mockN_answer.jpg`가 정답이다.
 
 ## 고치는 방법
 

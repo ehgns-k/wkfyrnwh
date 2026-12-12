@@ -1003,13 +1003,21 @@ def printable(pdf, raster=False):
 
 def jpgs(pdfs, n):
     """프린터에 USB로 꽂아 바로 인쇄할 수 있게 쪽마다 300dpi JPG로 저장한다.
-    Canon 잉크젯은 USB 직접 인쇄에서 자기 스캐너로 만든 PDF만 읽는 기종이 많다."""
+    Canon GX7100 등은 USB 직접 인쇄에서 IJ Scan Utility로 만든 PDF만 인쇄하고, JPEG는 Exif 형식을 지원한다."""
     d = OUT / "USB 인쇄용"
     d.mkdir(exist_ok=True)
     for f in d.glob(f"mock{n}_*.jpg"): f.unlink()
     for pdf, tag in zip(pdfs, ("p%d", "answer%d")):
         subprocess.run(["gs", "-q", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-sDEVICE=jpeg", "-r300", "-dJPEGQ=92",
                         f"-sOutputFile={d / f'mock{n}_{tag}.jpg'}", str(pdf)], check=True)
+    from PIL import Image
+    for f in d.glob(f"mock{n}_*.jpg"):
+        im = Image.open(f); im.load()
+        ex = Image.Exif(); ex[0x0132] = "2026:01:01 00:00:00"; ex[0x0128] = 2; ex[0x011A] = ex[0x011B] = (300, 1)
+        buf = io.BytesIO(); im.save(buf, "JPEG", quality=92, exif=ex); b = buf.getvalue()
+        if b[2:4] == b"\xff\xe0":          # Exif는 SOI 바로 뒤에 APP1이 와야 해서 JFIF APP0을 뺀다
+            b = b[:2] + b[4 + int.from_bytes(b[4:6], "big"):]
+        f.write_bytes(b)
     if len(list(d.glob(f"mock{n}_answer*.jpg"))) == 1:
         (d / f"mock{n}_answer1.jpg").rename(d / f"mock{n}_answer.jpg")
 
