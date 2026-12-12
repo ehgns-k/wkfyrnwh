@@ -993,9 +993,9 @@ def main():
 
 def printable(pdf, raster=False):
     """Ghostscript로 PDF 1.4로 다시 쓴다(pypdf로 합친 PDF를 읽지 못하는 Canon 프린터가 있다).
-    인쇄본은 400dpi 흑백 이미지로 만들어 프린터가 글꼴을 읽지 않아도 되게 한다."""
+    인쇄본은 400dpi 컬러 이미지로 만들어 프린터가 글꼴을 읽지 않아도 되게 한다."""
     tmp = pdf.with_suffix(".tmp")
-    dev = ["-sDEVICE=pdfimage8", "-r400"] if raster else ["-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.4", "-dPDFSETTINGS=/printer",
+    dev = ["-sDEVICE=pdfimage24", "-r400"] if raster else ["-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.4", "-dPDFSETTINGS=/printer",
                                                           "-dEmbedAllFonts=true", "-dSubsetFonts=true", "-dAutoRotatePages=/None"]
     subprocess.run(["gs", "-q", "-dNOPAUSE", "-dBATCH", "-dSAFER", *dev, f"-sOutputFile={tmp}", str(pdf)], check=True)
     tmp.replace(pdf)
