@@ -989,6 +989,7 @@ def main():
         for f in pdfs:
             printable(f)
         printable(out, raster=True)
+        jpgs(pdfs, re.search(r"(\d+)회", name).group(1))
 
 
 def printable(pdf, raster=False):
@@ -999,6 +1000,19 @@ def printable(pdf, raster=False):
                                                           "-dEmbedAllFonts=true", "-dSubsetFonts=true", "-dAutoRotatePages=/None"]
     subprocess.run(["gs", "-q", "-dNOPAUSE", "-dBATCH", "-dSAFER", *dev, f"-sOutputFile={tmp}", str(pdf)], check=True)
     tmp.replace(pdf)
+
+def jpgs(pdfs, n):
+    """프린터에 USB로 꽂아 바로 인쇄할 수 있게 쪽마다 300dpi JPG로 저장한다.
+    Canon 잉크젯은 USB 직접 인쇄에서 자기 스캐너로 만든 PDF만 읽는 기종이 많다."""
+    d = OUT / "USB 인쇄용"
+    d.mkdir(exist_ok=True)
+    for f in d.glob(f"mock{n}_*.jpg"): f.unlink()
+    for pdf, tag in zip(pdfs, ("p%d", "answer%d")):
+        subprocess.run(["gs", "-q", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-sDEVICE=jpeg", "-r300", "-dJPEGQ=92",
+                        f"-sOutputFile={d / f'mock{n}_{tag}.jpg'}", str(pdf)], check=True)
+    if len(list(d.glob(f"mock{n}_answer*.jpg"))) == 1:
+        (d / f"mock{n}_answer1.jpg").rename(d / f"mock{n}_answer.jpg")
+
 
 if __name__ == "__main__":
     main()
